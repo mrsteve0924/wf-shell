@@ -53,7 +53,7 @@ void WayfireWindowListLayout::allocate_vfunc(const Gtk::Widget& widget,
             const int icon_size = std::max(height, 1);
             auto measured = window_list->hide_label ?
                 button_width_t{icon_size, icon_size} :
-                measure_button(*child, height, user_size.value());
+            measure_button(*child, height, user_size.value());
             widths.push_back(measured);
             minimum_total += measured.minimum;
             natural_total += measured.natural;
@@ -146,7 +146,7 @@ void WayfireWindowListLayout::measure_vfunc(const Gtk::Widget& widget,
             const int icon_size = std::max(for_size, 1);
             auto measured = window_list->hide_label ?
                 button_width_t{icon_size, icon_size} :
-                measure_button(*child, for_size, user_size.value());
+            measure_button(*child, for_size, user_size.value());
             minimum += measured.minimum;
             natural += measured.natural;
         }

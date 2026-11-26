@@ -115,6 +115,7 @@ Glib::RefPtr<Gio::Icon> get_from_desktop_app_info(std::string app_id)
             }
         }
     }
+
     /* The window class may differ from the desktop file ID. */
     for (const auto& info : Gio::AppInfo::get_all())
     {
