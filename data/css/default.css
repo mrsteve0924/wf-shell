@@ -50,7 +50,7 @@
     -gtk-icon-size: 10px;
 }
 
-/* Fine-tune indicator placement in grid mode */
+/* Fine-tune desktop actions indicator placement */
 .wf-panel .app-button-extras.top {
     margin-top: -3px;
     margin-left: 6px;
