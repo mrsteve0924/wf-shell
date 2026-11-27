@@ -109,8 +109,8 @@ WfMenuItem::WfMenuItem(WayfireMenu *_menu, Glib::RefPtr<Gio::DesktopAppInfo> app
                 extra_actions_button.set_icon_name("arrow-down");
             }
 
-            extra_actions_button.set_halign(Gtk::Align::END);
-            extra_actions_button.set_valign(Gtk::Align::END);
+            extra_actions_button.set_halign(Gtk::Align::START);
+            extra_actions_button.set_valign(Gtk::Align::START);
         }
     };
 
