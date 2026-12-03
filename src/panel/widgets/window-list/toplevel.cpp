@@ -108,7 +108,7 @@ static void frame_handle_ready(void *data,
     const double scale = std::min({
         1.0,
         500.0 / tooltip_media->width,
-        350.0 / tooltip_media->height
+        500.0 / tooltip_media->height
     });
     uint32_t w = std::max(1u, static_cast<uint32_t>(tooltip_media->width * scale));
     uint32_t h = std::max(1u, static_cast<uint32_t>(tooltip_media->height * scale));
