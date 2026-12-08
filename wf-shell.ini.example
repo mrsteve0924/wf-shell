@@ -387,7 +387,6 @@ commands_output_max_chars = 10
 # window_list_live_window_previews = false
 
 # Maximum dimensions of live window previews in pixels.
-# Previews preserve the original window's aspect ratio.
 # For larger previews, try 300 x 225 instead of the default 200 x 150
 # window_list_preview_max_width = 200
 # window_list_preview_max_height = 150

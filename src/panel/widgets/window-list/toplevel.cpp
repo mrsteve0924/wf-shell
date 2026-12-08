@@ -121,6 +121,15 @@ static void frame_handle_ready(void *data,
     uint32_t h = std::max(1u,
         static_cast<uint32_t>(tooltip_media->height * scale));
 
+// Enforce a minimum preview width for narrow portrait windows.
+    if (tooltip_media->width < tooltip_media->height)
+    {
+        const auto min_width =
+            static_cast<uint32_t>(std::min(max_width, 110));
+
+        w = std::max(w, min_width);
+    }
+
     try {
         auto builder = Gdk::DmabufTextureBuilder::create();
         builder->set_display(Gdk::Display::get_default());
