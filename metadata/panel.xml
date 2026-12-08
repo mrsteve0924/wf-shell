@@ -678,6 +678,18 @@
 				<_long>Enable live window previews when hovering over application buttons in the window list instead of the title tooltip.</_long>
 				<default>false</default>
 			</option>
+			<option name="window_list_preview_max_width" type="int">
+				<_short>Live Window Preview Maximum Width</_short>
+				<_long>Maximum width of live window previews in pixels.</_long>
+				<default>200</default>
+				<min>1</min>
+			</option>
+			<option name="window_list_preview_max_height" type="int">
+				<_short>Live Window Preview Maximum Height</_short>
+				<_long>Maximum height of live window previews in pixels.</_long>
+				<default>150</default>
+				<min>1</min>
+			</option>
 			<option name="window_list_no_text" type="bool">
 				<_short>Hide text</_short>
 				<_long>Show only icons for window list</_long>

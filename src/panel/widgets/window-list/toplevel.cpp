@@ -105,10 +105,21 @@ static void frame_handle_ready(void *data,
         return;
     }
 
-    uint32_t w = 500;
+    const int max_width = std::max(1,
+        static_cast<int>(tooltip_media->window_list->preview_max_width));
+    const int max_height = std::max(1,
+        static_cast<int>(tooltip_media->window_list->preview_max_height));
+
+    double scale = std::min({
+        static_cast<double>(max_width) / tooltip_media->width,
+        static_cast<double>(max_height) / tooltip_media->height,
+        1.0
+    });
+
+    uint32_t w = std::max(1u,
+        static_cast<uint32_t>(tooltip_media->width * scale));
     uint32_t h = std::max(1u,
-        static_cast<uint32_t>(tooltip_media->height *
-            (500.0f / tooltip_media->width)));
+        static_cast<uint32_t>(tooltip_media->height * scale));
 
     try {
         auto builder = Gdk::DmabufTextureBuilder::create();
