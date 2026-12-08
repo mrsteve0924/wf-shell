@@ -391,6 +391,10 @@ commands_output_max_chars = 10
 # window_list_preview_max_width = 300
 # window_list_preview_max_height = 225
 
+# Show the application icon and window title above live previews.
+# Adds padding around the preview image.
+# window_list_preview_show_title = false
+
 # Hide Text from window list, showing only icon
 # window_list_no_text = false
 
