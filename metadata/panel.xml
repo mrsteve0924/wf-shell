@@ -690,6 +690,11 @@
 				<default>150</default>
 				<min>1</min>
 			</option>
+			<option name="window_list_preview_show_title" type="bool">
+				<_short>Show Live Window Preview Title</_short>
+				<_long>Show the application icon and window title above the live window preview, with additional padding around the preview.</_long>
+				<default>true</default>
+			</option>
 			<option name="window_list_no_text" type="bool">
 				<_short>Hide text</_short>
 				<_long>Show only icons for window list</_long>
