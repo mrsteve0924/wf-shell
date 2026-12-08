@@ -413,7 +413,10 @@ class WayfireToplevel::impl
     uint32_t state;
     uint64_t view_id;
 
-    Gtk::Box custom_tooltip_content;
+    Gtk::Box custom_tooltip_content{Gtk::Orientation::VERTICAL, 6};
+    Gtk::Box preview_header{Gtk::Orientation::HORIZONTAL, 6};
+    Gtk::Image preview_icon;
+    Gtk::Label preview_title;
     TooltipMedia *tooltip_media;
     Glib::RefPtr<Gio::SimpleActionGroup> actions;
 
@@ -455,6 +458,21 @@ class WayfireToplevel::impl
         label.set_ellipsize(Pango::EllipsizeMode::END);
         label.set_hexpand(true);
         label.set_halign(Gtk::Align::START);
+        preview_icon.set_pixel_size(16);
+
+        preview_title.set_ellipsize(Pango::EllipsizeMode::END);
+        preview_title.set_width_chars(1);
+        preview_title.set_max_width_chars(1);
+        preview_title.set_single_line_mode(true);
+        preview_title.set_halign(Gtk::Align::FILL);
+        preview_title.set_xalign(0.0);
+        preview_title.set_hexpand(true);
+
+        preview_header.append(preview_icon);
+        preview_header.append(preview_title);
+        preview_header.set_visible(false);
+
+        custom_tooltip_content.append(preview_header);
 
         signals.push_back(button.property_scale_factor().signal_changed()
             .connect(sigc::mem_fun(*this, &WayfireToplevel::impl::on_scale_update)));
@@ -565,6 +583,10 @@ class WayfireToplevel::impl
         }
 
         this->tooltip_media = Gtk::make_managed<TooltipMedia>(this->window_list, this->ext_handle);
+        this->tooltip_media->set_halign(Gtk::Align::CENTER);
+        this->tooltip_media->set_valign(Gtk::Align::CENTER);
+        this->tooltip_media->set_content_fit(Gtk::ContentFit::SCALE_DOWN);
+        this->tooltip_media->set_can_shrink(false);
         this->custom_tooltip_content.append(*this->tooltip_media);
     }
 
@@ -788,18 +810,32 @@ class WayfireToplevel::impl
         set_app_id(app_id);
     }
 
-    bool query_tooltip(int x, int y, bool keyboard_mode, const Glib::RefPtr<Gtk::Tooltip>& tooltip)
+    bool query_tooltip(int x, int y, bool keyboard_mode,
+        const Glib::RefPtr<Gtk::Tooltip>& tooltip)
     {
         if (this->popover.is_visible())
         {
             return false;
         }
 
-        if (this->window_list->list_toplevels.empty() || !this->window_list->toplevel_capture_manager ||
-            !(bool)window_list->live_window_previews || !this->ext_handle)
+        if (this->window_list->list_toplevels.empty() ||
+            !this->window_list->toplevel_capture_manager ||
+            !(bool)window_list->live_window_previews ||
+            !this->ext_handle || !this->tooltip_media)
         {
             tooltip->set_text(title);
+            return true;
         }
+
+        const bool show_title = window_list->preview_show_title;
+        const int padding     = show_title ? 3 : 0;
+
+        preview_header.set_visible(show_title);
+
+        custom_tooltip_content.set_margin_top(padding);
+        custom_tooltip_content.set_margin_bottom(padding);
+        custom_tooltip_content.set_margin_start(padding);
+        custom_tooltip_content.set_margin_end(padding);
 
         tooltip->set_custom(this->custom_tooltip_content);
 
@@ -814,6 +850,8 @@ class WayfireToplevel::impl
 
         this->app_id = app_id;
         IconProvider::image_set_icon(image, app_id);
+        IconProvider::image_set_icon(preview_icon, app_id);
+        preview_icon.set_pixel_size(16);
         this->view_id = this->window_list->get_view_id_from_full_app_id(app_id);
         if (this->view_id == 0)
         {
@@ -859,6 +897,7 @@ class WayfireToplevel::impl
         this->title = title;
 
         label.set_text(title);
+        preview_title.set_text(title);
     }
 
     uint32_t get_state()

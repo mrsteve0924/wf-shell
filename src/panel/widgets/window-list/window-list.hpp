@@ -95,6 +95,7 @@ class WayfireWindowList : public Gtk::Box, public WayfireWidget
     WfOption<bool> live_window_previews{"panel/window_list_live_window_previews"};
     WfOption<int> preview_max_width{"panel/window_list_preview_max_width"};
     WfOption<int> preview_max_height{"panel/window_list_preview_max_height"};
+    WfOption<bool> preview_show_title{"panel/window_list_preview_show_title"};
     void handle_new_wl_output(wl_output *output);
 
     zwp_linux_dmabuf_feedback_v1 *feedback = nullptr;
