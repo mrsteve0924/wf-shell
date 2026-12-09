@@ -38,6 +38,9 @@ class TooltipMedia : public Gtk::Picture
     ext_image_copy_capture_session_v1 *recording_session = NULL;
     sigc::connection timer_connection;
     bool timer_continue = true;
+    bool snapshot_refresh_scheduled = false;
+    bool capture_pending = false;
+    int refresh_interval = 20;
     uint32_t current_buffer_format = GBM_FORMAT_ARGB8888;
     uint32_t current_buffer_width = 0, width = -1;
     uint32_t current_buffer_height = 0, height = -1;
