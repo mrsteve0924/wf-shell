@@ -56,11 +56,49 @@ static void session_handle_dmabuf_format(void *data,
 
 static void session_handle_done(void *data,
     struct ext_image_copy_capture_session_v1*)
-{}
+{
+    auto tooltip_media = static_cast<TooltipMedia*>(data);
 
-static void session_handle_stopped(void*,
+    if (!tooltip_media->timer_continue ||
+        tooltip_media->frame ||
+        tooltip_media->timer_connection.connected())
+    {
+        return;
+    }
+
+    // Capture the first preview immediately.
+    tooltip_media->request_next_frame();
+
+    // Still-image mode schedules its second capture in frame_handle_ready().
+    if (tooltip_media->refresh_interval == 0)
+    {
+        return;
+    }
+
+    // Refresh live previews at the configured interval.
+    tooltip_media->timer_connection = Glib::signal_timeout().connect(
+        [tooltip_media] ()
+    {
+        if (!tooltip_media->timer_continue)
+        {
+            return false;
+        }
+
+        tooltip_media->request_next_frame();
+
+        return true;
+    }, tooltip_media->refresh_interval);
+}
+
+static void session_handle_stopped(void *data,
     struct ext_image_copy_capture_session_v1 *session)
-{}
+{
+    auto tooltip_media = static_cast<TooltipMedia*>(data);
+
+    tooltip_media->timer_continue  = false;
+    tooltip_media->capture_pending = false;
+    tooltip_media->timer_connection.disconnect();
+}
 
 static const struct ext_image_copy_capture_session_v1_listener recording_session_listener = {
     .buffer_size   = session_handle_buffer_size,
@@ -92,6 +130,7 @@ static void frame_handle_ready(void *data,
     struct ext_image_copy_capture_frame_v1*)
 {
     TooltipMedia *tooltip_media = (TooltipMedia*)data;
+    tooltip_media->capture_pending = false;
 
     if (tooltip_media->buffer == nullptr)
     {
@@ -103,6 +142,24 @@ static void frame_handle_ready(void *data,
     if (!tooltip_media->width || !tooltip_media->height)
     {
         return;
+    }
+
+    // Refresh the initial snapshot once, then stop capturing.
+    if ((tooltip_media->refresh_interval == 0) &&
+        !tooltip_media->snapshot_refresh_scheduled)
+    {
+        tooltip_media->snapshot_refresh_scheduled = true;
+
+        tooltip_media->timer_connection = Glib::signal_timeout().connect(
+            [tooltip_media] ()
+        {
+            if (tooltip_media->timer_continue)
+            {
+                tooltip_media->request_next_frame();
+            }
+
+            return false;
+        }, 200);
     }
 
     const int max_width = std::max(1,
@@ -233,7 +290,10 @@ static void frame_handle_ready(void *data,
 static void frame_handle_failed(void *data,
     struct ext_image_copy_capture_frame_v1*,
     uint32_t reason)
-{}
+{
+    auto tooltip_media = static_cast<TooltipMedia*>(data);
+    tooltip_media->capture_pending = false;
+}
 
 static const struct ext_image_copy_capture_frame_v1_listener frame_listener = {
     .transform = frame_handle_transform,
@@ -302,6 +362,11 @@ static void frame_handle_linux_dmabuf(uint32_t width, uint32_t height, TooltipMe
 
 void TooltipMedia::request_next_frame()
 {
+    if (capture_pending || !timer_continue)
+    {
+        return;
+    }
+
     if ((current_buffer_width <= 0) || (current_buffer_height <= 0))
     {
         return;
@@ -338,6 +403,8 @@ void TooltipMedia::request_next_frame()
     ext_image_copy_capture_frame_v1_add_listener(frame, &frame_listener, this);
     ext_image_copy_capture_frame_v1_attach_buffer(frame, buffer);
     ext_image_copy_capture_frame_v1_damage_buffer(frame, 0, 0, width, height);
+
+    capture_pending = true;
     ext_image_copy_capture_frame_v1_capture(frame);
 }
 
@@ -352,25 +419,21 @@ void TooltipMedia::start_toplevel_source_session()
     ext_image_copy_capture_session_v1_add_listener(recording_session, &recording_session_listener, this);
 }
 
-TooltipMedia::TooltipMedia(WayfireWindowList *window_list, ext_foreign_toplevel_handle_v1 *ext_handle)
+TooltipMedia::TooltipMedia(WayfireWindowList *window_list,
+    ext_foreign_toplevel_handle_v1 *ext_handle)
 {
     this->window_list = window_list;
     this->ext_handle  = ext_handle;
 
+    const int refresh_rate = std::max(0,
+        static_cast<int>(window_list->preview_refresh_rate));
+
+// Convert frames per second to milliseconds between captures.
+// A refresh rate of 0 enables still-image previews.
+    refresh_interval = refresh_rate > 0 ?
+        std::max(1, 1000 / refresh_rate) : 0;
+
     start_toplevel_source_session();
-
-    timer_connection = Glib::signal_timeout().connect(
-        [this] ()
-    {
-        if (!timer_continue)
-        {
-            return false;
-        }
-
-        this->request_next_frame();
-
-        return true;
-    }, 20);
 }
 
 TooltipMedia::~TooltipMedia()

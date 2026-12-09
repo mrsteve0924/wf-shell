@@ -690,6 +690,13 @@
 				<default>150</default>
 				<min>1</min>
 			</option>
+			<option name="window_list_preview_refresh_rate" type="int">
+				<_short>Live Window Preview Refresh Rate</_short>
+				<_long>Refresh rate of live window previews in frames per second (FPS). Set to 0 for still-image previews. Higher values provide smoother previews but use more resources.</_long>
+				<default>50</default>
+				<min>0</min>
+				<max>60</max>
+			</option>
 			<option name="window_list_preview_show_title" type="bool">
 				<_short>Show Live Window Preview Title</_short>
 				<_long>Show the application icon and window title above the live window preview, with additional padding around the preview.</_long>
