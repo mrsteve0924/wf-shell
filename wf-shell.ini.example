@@ -402,6 +402,10 @@ commands_output_max_chars = 10
 # Adds padding around the preview image.
 # window_list_preview_show_title = true
 
+# Refresh rate of live window previews in frames per second (FPS).
+# Set to 0 for still-image previews.
+# window_list_preview_refresh_rate = 50
+
 # Hide Text from window list, showing only icon
 # window_list_no_text = false
 
