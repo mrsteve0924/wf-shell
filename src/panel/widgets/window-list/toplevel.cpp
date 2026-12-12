@@ -167,9 +167,13 @@ static void frame_handle_ready(void *data,
     const int max_height = std::max(1,
         static_cast<int>(tooltip_media->window_list->preview_max_height));
 
+    // Allow larger previews for maximized windows.
+    const double size_multiplier =
+        tooltip_media->is_maximized ? 1.25 : 1.0;
+
     double scale = std::min({
-        static_cast<double>(max_width) / tooltip_media->width,
-        static_cast<double>(max_height) / tooltip_media->height,
+        (max_width * size_multiplier) / tooltip_media->width,
+        (max_height * size_multiplier) / tooltip_media->height,
         1.0
     });
 
@@ -252,9 +256,12 @@ static void frame_handle_ready(void *data,
 
         auto cr = Cairo::Context::create(scaled);
 
+// Zoom into the center of maximized windows.
+        const double zoom = tooltip_media->is_maximized ? 2.0 : 1.0;
+
         cr->scale(
-            static_cast<double>(w) / tooltip_media->width,
-            static_cast<double>(h) / tooltip_media->height);
+            (static_cast<double>(w) / tooltip_media->width) * zoom,
+            (static_cast<double>(h) / tooltip_media->height) * zoom);
 
         auto pattern = Cairo::SurfacePattern::create(source);
         pattern->set_filter(Cairo::SurfacePattern::Filter::GOOD);
@@ -420,10 +427,12 @@ void TooltipMedia::start_toplevel_source_session()
 }
 
 TooltipMedia::TooltipMedia(WayfireWindowList *window_list,
-    ext_foreign_toplevel_handle_v1 *ext_handle)
+    ext_foreign_toplevel_handle_v1 *ext_handle,
+    bool is_maximized)
 {
-    this->window_list = window_list;
-    this->ext_handle  = ext_handle;
+    this->window_list  = window_list;
+    this->ext_handle   = ext_handle;
+    this->is_maximized = is_maximized;
 
     const int refresh_rate = std::max(0,
         static_cast<int>(window_list->preview_refresh_rate));
@@ -654,7 +663,9 @@ class WayfireToplevel::impl
             return;
         }
 
-        this->tooltip_media = Gtk::make_managed<TooltipMedia>(this->window_list, this->ext_handle);
+        this->tooltip_media = Gtk::make_managed<TooltipMedia>(
+            this->window_list, this->ext_handle,
+            (state & WF_TOPLEVEL_STATE_MAXIMIZED) != 0);
         this->tooltip_media->set_halign(Gtk::Align::CENTER);
         this->tooltip_media->set_valign(Gtk::Align::CENTER);
         this->tooltip_media->set_content_fit(Gtk::ContentFit::SCALE_DOWN);

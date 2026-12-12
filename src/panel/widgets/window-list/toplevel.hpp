@@ -41,6 +41,7 @@ class TooltipMedia : public Gtk::Picture
     bool snapshot_refresh_scheduled = false;
     bool capture_pending = false;
     int refresh_interval = 20;
+    bool is_maximized    = false;
     uint32_t current_buffer_format = GBM_FORMAT_ARGB8888;
     uint32_t current_buffer_width = 0, width = -1;
     uint32_t current_buffer_height = 0, height = -1;
@@ -50,7 +51,10 @@ class TooltipMedia : public Gtk::Picture
     int gbm_bo_fd = -1;
     zwp_linux_buffer_params_v1 *params = nullptr;
 
-    TooltipMedia(WayfireWindowList *window_list, ext_foreign_toplevel_handle_v1 *ext_handle);
+    TooltipMedia(WayfireWindowList *window_list,
+        ext_foreign_toplevel_handle_v1 *ext_handle,
+        bool is_maximized);
+
     ~TooltipMedia();
 
     void start_toplevel_source_session();
