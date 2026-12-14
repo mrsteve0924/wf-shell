@@ -74,6 +74,7 @@ class MprisBackend : public std::enable_shared_from_this<MprisBackend>
         sigc::connection properties_changed;
         sigc::connection seeked;
         std::uint64_t generation = 0;
+        std::uint64_t metadata_revision = 0;
     };
 
     std::map<std::string, MediaPlayer> player_proxies;
@@ -89,6 +90,11 @@ class MprisBackend : public std::enable_shared_from_this<MprisBackend>
     sigc::connection position_timer;
     sigc::connection hide_timer;
     sigc::connection metadata_timer;
+    sigc::connection metadata_refresh_timer;
+    std::uint64_t metadata_refresh_request = 0;
+
+    void schedule_metadata_refresh();
+    void request_metadata_refresh();
 
     std::int64_t position_us = -1;
     std::int64_t duration_us = -1;
