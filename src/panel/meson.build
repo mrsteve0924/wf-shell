@@ -7,6 +7,8 @@ widget_sources = [
   'widgets/menu/categorybutton.cpp',
   'widgets/menu/item.cpp',
   'widgets/clock.cpp',
+  'widgets/media.cpp',
+  'widgets/mpris.cpp',
   'widgets/command-output.cpp',
   'widgets/language.cpp',
   'widgets/launchers.cpp',

@@ -358,6 +358,26 @@
 			</option>
 		</group>
 		<group>
+			<_short>Media</_short>
+			<option name="media_icon_size" type="int">
+				<_short>Album Artwork Size</_short>
+				<_long>Size of album artwork in pixels. Currently only local artwork files are supported.</_long>
+				<default>40</default>
+				<min>1</min>
+			</option>
+			<option name="media_ignored_players" type="string">
+				<_short>Ignored Media Players</_short>
+				<_long>Comma-separated list of media player names to ignore, including their individual instances. For example, firefox,chromium.</_long>
+				<default/>
+			</option>
+			<option name="media_max_width_chars" type="int">
+				<_short>Maximum Track Label Length</_short>
+				<_long>Maximum number of characters displayed in the artist and track title, including the ellipsis when truncated.</_long>
+				<default>50</default>
+				<min>1</min>
+			</option>
+		</group>
+		<group>
 			<_short>Volume</_short>
 			<option name="volume_right_click_command" type="string">
 				<_short>Right click command</_short>
