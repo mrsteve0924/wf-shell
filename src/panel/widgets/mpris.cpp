@@ -44,6 +44,63 @@ std::string get_playback_status(
     return "";
 }
 
+// A stopped player may retain its track, or report that no track is loaded.
+bool has_track(const Glib::RefPtr<Gio::DBus::Proxy>& proxy)
+{
+    if (!proxy)
+    {
+        return false;
+    }
+
+    VariantPtr metadata(g_dbus_proxy_get_cached_property(
+        proxy->gobj(), "Metadata"), g_variant_unref);
+    if (!metadata || !g_variant_is_of_type(
+        metadata.get(), G_VARIANT_TYPE_VARDICT))
+    {
+        return false;
+    }
+
+    const gchar *id = nullptr;
+    if (g_variant_lookup(metadata.get(), "mpris:trackid", "&o", &id))
+    {
+        if (g_strcmp0(id, "/org/mpris/MediaPlayer2/TrackList/NoTrack") == 0)
+        {
+            return false;
+        }
+
+        if (g_strcmp0(id, "/") != 0)
+        {
+            return true;
+        }
+    }
+
+    const gchar *value = nullptr;
+    for (const char *key : {"xesam:title", "xesam:url"})
+    {
+        if (g_variant_lookup(metadata.get(), key, "&s", &value) && *value)
+        {
+            return true;
+        }
+    }
+
+    VariantPtr artists(g_variant_lookup_value(metadata.get(),
+        "xesam:artist", G_VARIANT_TYPE_STRING_ARRAY), g_variant_unref);
+    if (artists)
+    {
+        for (gsize i = 0; i < g_variant_n_children(artists.get()); ++i)
+        {
+            VariantPtr artist(g_variant_get_child_value(artists.get(), i),
+                g_variant_unref);
+            if (*g_variant_get_string(artist.get(), nullptr))
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
 std::string format_time(std::int64_t microseconds)
 {
     if (microseconds < 0)
@@ -171,7 +228,7 @@ void MprisBackend::prefer_player(const std::string& player)
 std::string MprisBackend::get_active_player() const
 {
     return active_player.empty() ? std::string() :
-        active_player.substr(player_prefix.length());
+           active_player.substr(player_prefix.length());
 }
 
 std::map<std::string, std::string> MprisBackend::get_players() const
@@ -639,9 +696,8 @@ void MprisBackend::refresh_media(bool allow_filename,
     auto selected = player_proxies.end();
     int best_rank = 0;
 
-    // Prefer playing players over paused players.
-    // At equal priority, prefer the manually selected player, then
-    // keep the current player.
+    // Honor an explicit selection before applying automatic playback priority.
+    // A stopped player is eligible only when explicitly selected and has a track.
     for (auto it = player_proxies.begin();
          it != player_proxies.end(); ++it)
     {
@@ -652,6 +708,14 @@ void MprisBackend::refresh_media(bool allow_filename,
 
         const auto status =
             get_playback_status(it->second.proxy);
+
+        if ((it->first == preferred_player) &&
+            ((status == "Playing") || (status == "Paused") ||
+             ((status == "Stopped") && has_track(it->second.proxy))))
+        {
+            selected = it;
+            break;
+        }
 
         int rank = 0;
 
@@ -665,9 +729,7 @@ void MprisBackend::refresh_media(bool allow_filename,
 
         if ((rank > best_rank) ||
             ((rank > 0) && (rank == best_rank) &&
-             ((it->first == preferred_player) ||
-              ((it->first == active_player) &&
-               (selected->first != preferred_player)))))
+             (it->first == active_player)))
         {
             selected  = it;
             best_rank = rank;
@@ -692,6 +754,7 @@ void MprisBackend::refresh_media(bool allow_filename,
         current_track.clear();
 
         playing     = false;
+        stopped     = false;
         position_us = -1;
         duration_us = -1;
 
@@ -904,7 +967,9 @@ void MprisBackend::refresh_media(bool allow_filename,
     current_track = track_key;
     position_timestamp = g_get_monotonic_time();
 
-    playing = best_rank == 2;
+    const auto status = get_playback_status(proxy);
+    playing = status == "Playing";
+    stopped = status == "Stopped";
     state.playing = playing;
 
     playback_rate = 1.0;
@@ -963,7 +1028,10 @@ void MprisBackend::update_position_text(bool notify)
         " | " +
         format_time(duration_us);
 
-    if (!playing)
+    if (stopped)
+    {
+        text += " STOPPED";
+    } else if (!playing)
     {
         text += " PAUSED";
     }

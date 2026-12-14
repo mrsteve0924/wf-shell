@@ -32,7 +32,7 @@ class MprisBackend : public std::enable_shared_from_this<MprisBackend>
     const State& get_state() const;
     sigc::signal<void()>& signal_changed();
 
-    // Prefer an explicitly selected player when playback priorities match.
+    // Prefer an explicitly selected player over automatic playback priority.
     void prefer_player(const std::string& player);
     std::string get_active_player() const;
 
@@ -96,6 +96,7 @@ class MprisBackend : public std::enable_shared_from_this<MprisBackend>
 
     double playback_rate = 1.0;
     bool playing = false;
+    bool stopped = false;
 
     std::string current_track;
     std::uint64_t position_request = 0;
