@@ -429,6 +429,7 @@ void WayfireVolume::setup_media_controls()
         "media-playback-start-symbolic", "Play", "PlayPause");
 
     play_pause_button->set_sensitive(false);
+    add_control("media-playback-stop-symbolic", "Stop", "Stop");
 
     add_control("media-seek-forward-symbolic", "Seek forward 10 seconds",
         "Seek", 10000000);
