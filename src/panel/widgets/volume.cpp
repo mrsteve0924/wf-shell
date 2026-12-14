@@ -400,8 +400,17 @@ void WayfireVolume::setup_media_controls()
     }));
 
     media_controls.add_css_class("volume-media-controls");
-    media_controls.set_margin(6);
-    media_controls.set_halign(Gtk::Align::CENTER);
+    media_controls.set_margin_top(6);
+    media_controls.set_margin_bottom(6);
+    media_controls.set_halign(Gtk::Align::FILL);
+
+    auto layout = Gtk::make_managed<Gtk::CenterBox>();
+    layout->set_hexpand(true);
+    media_controls.append(*layout);
+
+    auto playback_buttons = Gtk::make_managed<Gtk::Box>(
+        Gtk::Orientation::HORIZONTAL);
+    layout->set_center_widget(*playback_buttons);
 
     auto add_control = [this] (const char *icon, const char *label,
                                const char *method, std::int64_t offset = 0)
@@ -417,23 +426,31 @@ void WayfireVolume::setup_media_controls()
                 mpris_backend->control_player(playback_player, method, offset);
             }
         });
-        media_controls.append(*control);
         return control;
     };
 
-    add_control("media-skip-backward-symbolic", "Previous", "Previous");
-    add_control("media-seek-backward-symbolic", "Seek backward 10 seconds",
-        "Seek", -10000000);
+    layout->set_start_widget(
+        *add_control("media-playback-stop-symbolic", "Stop", "Stop"));
+
+    playback_buttons->append(
+        *add_control("media-skip-backward-symbolic", "Previous", "Previous"));
+
+    playback_buttons->append(
+        *add_control("media-seek-backward-symbolic", "Seek backward 10 seconds",
+            "Seek", -10000000));
 
     play_pause_button = add_control(
         "media-playback-start-symbolic", "Play", "PlayPause");
 
+    playback_buttons->append(*play_pause_button);
     play_pause_button->set_sensitive(false);
-    add_control("media-playback-stop-symbolic", "Stop", "Stop");
 
-    add_control("media-seek-forward-symbolic", "Seek forward 10 seconds",
-        "Seek", 10000000);
-    add_control("media-skip-forward-symbolic", "Next", "Next");
+    playback_buttons->append(
+        *add_control("media-seek-forward-symbolic", "Seek forward 10 seconds",
+            "Seek", 10000000));
+
+    playback_buttons->append(
+        *add_control("media-skip-forward-symbolic", "Next", "Next"));
 
     mute_button.add_css_class("volume-mute-control");
     mute_button.add_css_class("flat");
