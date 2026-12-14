@@ -155,6 +155,24 @@ sigc::signal<void()>& MprisBackend::signal_changed()
     return changed;
 }
 
+void MprisBackend::prefer_player(const std::string& player)
+{
+    const auto name = player_prefix + player;
+    if (!player_proxies.count(name) || ignored_player(name))
+    {
+        return;
+    }
+
+    preferred_player = name;
+    refresh_media();
+}
+
+std::string MprisBackend::get_active_player() const
+{
+    return active_player.empty() ? std::string() :
+        active_player.substr(player_prefix.length());
+}
+
 std::map<std::string, std::string> MprisBackend::get_players() const
 {
     std::map<std::string, std::string> players;
@@ -444,6 +462,11 @@ bool MprisBackend::disconnect_player(const std::string& name)
     it->second.seeked.disconnect();
     player_proxies.erase(it);
 
+    if (name == preferred_player)
+    {
+        preferred_player.clear();
+    }
+
     // A new owner of the same bus name is a different player instance.
     if (name == active_player)
     {
@@ -616,7 +639,8 @@ void MprisBackend::refresh_media(bool allow_filename,
     int best_rank = 0;
 
     // Prefer playing players over paused players.
-    // Keep the current player when priorities are equal.
+    // At equal priority, prefer the manually selected player, then
+    // keep the current player.
     for (auto it = player_proxies.begin();
          it != player_proxies.end(); ++it)
     {
@@ -640,7 +664,9 @@ void MprisBackend::refresh_media(bool allow_filename,
 
         if ((rank > best_rank) ||
             ((rank > 0) && (rank == best_rank) &&
-             (it->first == active_player)))
+             ((it->first == preferred_player) ||
+              ((it->first == active_player) &&
+               (selected->first != preferred_player)))))
         {
             selected  = it;
             best_rank = rank;

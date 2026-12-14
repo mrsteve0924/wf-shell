@@ -32,7 +32,11 @@ class MprisBackend : public std::enable_shared_from_this<MprisBackend>
     const State& get_state() const;
     sigc::signal<void()>& signal_changed();
 
-    // Independent player selection for playback controls.
+    // Prefer an explicitly selected player when playback priorities match.
+    void prefer_player(const std::string& player);
+    std::string get_active_player() const;
+
+    // Player selection for playback controls.
     std::map<std::string, std::string> get_players() const;
     std::string get_player_status(const std::string& player) const;
     sigc::signal<void()>& signal_players_changed();
@@ -76,6 +80,7 @@ class MprisBackend : public std::enable_shared_from_this<MprisBackend>
     std::uint64_t next_generation = 0;
 
     std::string active_player;
+    std::string preferred_player;
 
     bool ignored_player(const std::string& name);
     void refresh_media(bool allow_filename = false,
