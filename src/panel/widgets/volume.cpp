@@ -255,6 +255,7 @@ void WayfireVolume::refresh_playback_players()
     std::string preferred;
     if (mpris_backend)
     {
+        preferred = mpris_backend->get_active_player();
         for (const auto& [player, status] : mpris_backend->get_players())
         {
             players.push_back(player);
@@ -390,6 +391,11 @@ void WayfireVolume::setup_media_controls()
         }
 
         playback_player = player;
+        if (mpris_backend)
+        {
+            mpris_backend->prefer_player(player);
+        }
+
         follow_playback_status();
     }));
 
