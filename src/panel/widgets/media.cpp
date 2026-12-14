@@ -12,6 +12,7 @@ void WayfireMedia::init(Gtk::Box *container)
     box.set_valign(Gtk::Align::CENTER);
 
     album_art.add_css_class("albumart");
+    album_art.set_overflow(Gtk::Overflow::HIDDEN);
     album_art.set_size_request(icon_size, icon_size);
     album_art.set_pixel_size(icon_size);
     album_art.set_valign(Gtk::Align::CENTER);
