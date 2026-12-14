@@ -323,6 +323,7 @@ MprisBackend::~MprisBackend()
     position_timer.disconnect();
     hide_timer.disconnect();
     metadata_timer.disconnect();
+    metadata_refresh_timer.disconnect();
     owner_changed.disconnect();
 
     for (auto& [name, player] : player_proxies)
@@ -421,6 +422,19 @@ void MprisBackend::add_player(const std::string& name)
                 if (!self)
                 {
                     return;
+                }
+
+                auto it = player_proxies.find(name);
+                if (it == player_proxies.end())
+                {
+                    return;
+                }
+
+                if (properties.count("Metadata") ||
+                    (std::find(invalidated.begin(), invalidated.end(),
+                        Glib::ustring("Metadata")) != invalidated.end()))
+                {
+                    ++it->second.metadata_revision;
                 }
 
                 if (properties.count("PlaybackStatus") || !invalidated.empty())
@@ -746,6 +760,8 @@ void MprisBackend::refresh_media(bool allow_filename,
     if (selected == player_proxies.end())
     {
         metadata_timer.disconnect();
+        metadata_refresh_timer.disconnect();
+        ++metadata_refresh_request;
 
         ++position_request;
 
@@ -967,8 +983,20 @@ void MprisBackend::refresh_media(bool allow_filename,
     position_timestamp = g_get_monotonic_time();
 
     const auto status = get_playback_status(proxy);
+    const bool playback_restarted = stopped && (status == "Playing");
+    const bool playback_stopped   = !stopped && (status == "Stopped");
     playing = status == "Playing";
     stopped = status == "Stopped";
+
+    if (player_changed || playback_restarted)
+    {
+        schedule_metadata_refresh();
+    } else if (playback_stopped)
+    {
+        metadata_refresh_timer.disconnect();
+        ++metadata_refresh_request;
+    }
+
     state.playing = playing;
 
     playback_rate = 1.0;
@@ -990,6 +1018,113 @@ void MprisBackend::refresh_media(bool allow_filename,
 
     state.visible = true;
     changed.emit();
+}
+
+void MprisBackend::schedule_metadata_refresh()
+{
+    metadata_refresh_timer.disconnect();
+    ++metadata_refresh_request;
+
+    // Give players time to publish newly generated artwork. This is a
+    // one-shot refresh, not a periodic metadata poll.
+    metadata_refresh_timer = Glib::signal_timeout().connect(
+        [alive = weak_from_this()] ()
+    {
+        if (auto self = alive.lock())
+        {
+            self->request_metadata_refresh();
+        }
+
+        return false;
+    }, 250);
+}
+
+void MprisBackend::request_metadata_refresh()
+{
+    const auto name = active_player;
+    auto it = player_proxies.find(name);
+    if ((it == player_proxies.end()) || !it->second.proxy)
+    {
+        return;
+    }
+
+    auto proxy = it->second.proxy;
+    const auto generation = it->second.generation;
+    const auto revision   = it->second.metadata_revision;
+    const auto request    = metadata_refresh_request;
+    auto alive = weak_from_this();
+
+    using Parameters =
+        Glib::Variant<std::tuple<Glib::ustring, Glib::ustring>>;
+    auto parameters = Parameters::create(std::make_tuple(
+        Glib::ustring("org.mpris.MediaPlayer2.Player"),
+        Glib::ustring("Metadata")));
+
+    proxy->call("org.freedesktop.DBus.Properties.Get",
+        [alive, proxy, name, generation, revision, request]
+        (const Glib::RefPtr<Gio::AsyncResult>& result)
+    {
+        auto self = alive.lock();
+        try {
+            auto reply = proxy->call_finish(result);
+            if (!self || (self->active_player != name) ||
+                (self->metadata_refresh_request != request))
+            {
+                return;
+            }
+
+            auto it = self->player_proxies.find(name);
+            if ((it == self->player_proxies.end()) ||
+                (it->second.generation != generation) ||
+                (it->second.metadata_revision != revision))
+            {
+                return;
+            }
+
+            if (!g_variant_is_of_type(reply.gobj(), G_VARIANT_TYPE("(v)")))
+            {
+                return;
+            }
+
+            VariantPtr wrapped(g_variant_get_child_value(reply.gobj(), 0),
+                g_variant_unref);
+            VariantPtr metadata(g_variant_get_variant(wrapped.get()),
+                g_variant_unref);
+            if (!g_variant_is_of_type(metadata.get(), G_VARIANT_TYPE_VARDICT))
+            {
+                return;
+            }
+
+            VariantPtr cached(g_dbus_proxy_get_cached_property(
+                proxy->gobj(), "Metadata"), g_variant_unref);
+
+            // Do not replace newer signal-driven metadata with an old reply.
+            // Updating the proxy cache does not emit PropertiesChanged.
+            if (!cached || !g_variant_equal(cached.get(), metadata.get()))
+            {
+                g_dbus_proxy_set_cached_property(proxy->gobj(), "Metadata",
+                    metadata.get());
+                self->refresh_media(true, name);
+            }
+
+            // The URI may have been valid before the image file was ready.
+            if ((self->active_player == name) && !self->state.artwork &&
+                !self->current_art_url.empty())
+            {
+                self->update_album_art(self->current_art_url, true);
+                if (self->state.artwork)
+                {
+                    self->changed.emit();
+                }
+            }
+        } catch (const Glib::Error& error)
+        {
+            if (self && (self->metadata_refresh_request == request))
+            {
+                g_debug("Media: metadata refresh failed: %s", error.what());
+            }
+        }
+    }, nullptr, parameters, 3000);
 }
 
 std::int64_t MprisBackend::current_position() const
