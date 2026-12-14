@@ -3,6 +3,7 @@
 #include <gio/gio.h>
 #include <glibmm/main.h>
 #include <gdkmm/pixbuf.h>
+#include <gdk-pixbuf/gdk-pixbuf.h>
 #include <algorithm>
 #include <iomanip>
 #include <sstream>
@@ -970,7 +971,57 @@ void MprisBackend::update_album_art(
         return;
     }
 
-    // Currently support local artwork files only.
+    // Some players expose embedded artwork as a Base64 data URI.
+    if (url.rfind("data:image/", 0) == 0)
+    {
+        const auto separator = url.find(',');
+        if ((separator == std::string::npos) || (separator < 19) ||
+            (url.compare(separator - 7, 7, ";base64") != 0))
+        {
+            return;
+        }
+
+        const auto payload_size = url.size() - separator - 1;
+        // Limit the encoded payload to avoid excessive allocations.
+        constexpr std::size_t max_payload_size = 16 * 1024 * 1024;
+        if (!payload_size || (payload_size > max_payload_size))
+        {
+            return;
+        }
+
+        gsize length = 0;
+        std::unique_ptr<guchar, decltype(& g_free)> data(
+            g_base64_decode(url.c_str() + separator + 1, &length),
+            g_free);
+
+        if (!data || !length)
+        {
+            return;
+        }
+
+        // The decoded data remains alive until the stream is destroyed.
+        std::unique_ptr<GInputStream, decltype(& g_object_unref)> stream(
+            g_memory_input_stream_new_from_data(data.get(), length, nullptr),
+            g_object_unref);
+
+        GError *error = nullptr;
+        auto pixbuf = gdk_pixbuf_new_from_stream_at_scale(
+            stream.get(), state.icon_size, state.icon_size, TRUE,
+            nullptr, &error);
+
+        if (!pixbuf)
+        {
+            g_warning("Media: failed to decode album artwork: %s",
+                error ? error->message : "unknown error");
+            g_clear_error(&error);
+            return;
+        }
+
+        state.artwork = Gdk::Texture::create_for_pixbuf(Glib::wrap(pixbuf));
+        return;
+    }
+
+    // Otherwise, support local artwork files only.
     if (url.rfind("file://", 0) != 0)
     {
         return;
