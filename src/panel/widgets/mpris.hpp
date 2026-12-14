@@ -26,24 +26,38 @@ class MprisBackend : public std::enable_shared_from_this<MprisBackend>
     };
 
     // One backend per wf-panel process, retained only by its subscribers.
-    static std::shared_ptr<MprisBackend> acquire();
+    static std::shared_ptr<MprisBackend> acquire(bool track_media = true);
     ~MprisBackend();
 
     const State& get_state() const;
     sigc::signal<void()>& signal_changed();
 
+    // Prefer an explicitly selected player over automatic playback priority.
+    void prefer_player(const std::string& player);
+    std::string get_active_player() const;
+
+    // Player selection for playback controls.
+    std::map<std::string, std::string> get_players() const;
+    std::string get_player_status(const std::string& player) const;
+    sigc::signal<void()>& signal_players_changed();
+    void control_player(const std::string& player, const char *method,
+        std::int64_t offset = 0);
+
   private:
-    MprisBackend();
+    MprisBackend() = default;
+    void enable_media_tracking();
     MprisBackend(const MprisBackend&) = delete;
     MprisBackend& operator =(const MprisBackend&) = delete;
 
     State state;
     sigc::signal<void()> changed;
+    sigc::signal<void()> players_changed;
+    bool players_ready = false;
+    void notify_players_changed();
 
     Glib::RefPtr<Gio::DBus::Proxy> manager_proxy;
     sigc::connection owner_changed;
 
-    std::set<std::string> known_players;
     std::set<std::string> changed_players;
     bool initial_names_pending = true;
 
@@ -60,12 +74,14 @@ class MprisBackend : public std::enable_shared_from_this<MprisBackend>
         sigc::connection properties_changed;
         sigc::connection seeked;
         std::uint64_t generation = 0;
+        std::uint64_t metadata_revision = 0;
     };
 
     std::map<std::string, MediaPlayer> player_proxies;
     std::uint64_t next_generation = 0;
 
     std::string active_player;
+    std::string preferred_player;
 
     bool ignored_player(const std::string& name);
     void refresh_media(bool allow_filename = false,
@@ -74,6 +90,11 @@ class MprisBackend : public std::enable_shared_from_this<MprisBackend>
     sigc::connection position_timer;
     sigc::connection hide_timer;
     sigc::connection metadata_timer;
+    sigc::connection metadata_refresh_timer;
+    std::uint64_t metadata_refresh_request = 0;
+
+    void schedule_metadata_refresh();
+    void request_metadata_refresh();
 
     std::int64_t position_us = -1;
     std::int64_t duration_us = -1;
@@ -81,6 +102,7 @@ class MprisBackend : public std::enable_shared_from_this<MprisBackend>
 
     double playback_rate = 1.0;
     bool playing = false;
+    bool stopped = false;
 
     std::string current_track;
     std::uint64_t position_request = 0;
@@ -96,6 +118,7 @@ class MprisBackend : public std::enable_shared_from_this<MprisBackend>
         bool force = false);
 
     std::string ignored_players;
-    WfOption<int> icon_size_opt{"panel/media_icon_size"};
-    WfOption<std::string> ignored_players_opt{"panel/media_ignored_players"};
+    // These options are registered only on the media widget branch.
+    std::unique_ptr<WfOption<int>> icon_size_opt;
+    std::unique_ptr<WfOption<std::string>> ignored_players_opt;
 };

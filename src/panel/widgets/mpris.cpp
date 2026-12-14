@@ -13,6 +13,14 @@
 namespace
 {
 using VariantPtr = std::unique_ptr<GVariant, decltype(&g_variant_unref)>;
+const std::string player_prefix = "org.mpris.MediaPlayer2.";
+
+bool is_playerctld(const std::string& name)
+{
+    const auto player = name.substr(player_prefix.length());
+    return (player == "playerctld") ||
+           (player.rfind("playerctld.", 0) == 0);
+}
 
 std::string get_playback_status(
     const Glib::RefPtr<Gio::DBus::Proxy>& proxy)
@@ -34,6 +42,63 @@ std::string get_playback_status(
     }
 
     return "";
+}
+
+// A stopped player may retain its track, or report that no track is loaded.
+bool has_track(const Glib::RefPtr<Gio::DBus::Proxy>& proxy)
+{
+    if (!proxy)
+    {
+        return false;
+    }
+
+    VariantPtr metadata(g_dbus_proxy_get_cached_property(
+        proxy->gobj(), "Metadata"), g_variant_unref);
+    if (!metadata || !g_variant_is_of_type(
+        metadata.get(), G_VARIANT_TYPE_VARDICT))
+    {
+        return false;
+    }
+
+    const gchar *id = nullptr;
+    if (g_variant_lookup(metadata.get(), "mpris:trackid", "&o", &id))
+    {
+        if (g_strcmp0(id, "/org/mpris/MediaPlayer2/TrackList/NoTrack") == 0)
+        {
+            return false;
+        }
+
+        if (g_strcmp0(id, "/") != 0)
+        {
+            return true;
+        }
+    }
+
+    const gchar *value = nullptr;
+    for (const char *key : {"xesam:title", "xesam:url"})
+    {
+        if (g_variant_lookup(metadata.get(), key, "&s", &value) && *value)
+        {
+            return true;
+        }
+    }
+
+    VariantPtr artists(g_variant_lookup_value(metadata.get(),
+        "xesam:artist", G_VARIANT_TYPE_STRING_ARRAY), g_variant_unref);
+    if (artists)
+    {
+        for (gsize i = 0; i < g_variant_n_children(artists.get()); ++i)
+        {
+            VariantPtr artist(g_variant_get_child_value(artists.get(), i),
+                g_variant_unref);
+            if (*g_variant_get_string(artist.get(), nullptr))
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
 }
 
 std::string format_time(std::int64_t microseconds)
@@ -86,27 +151,40 @@ bool is_filename_title(const std::string& title)
 }
 }
 
-MprisBackend::MprisBackend()
-{
-    state.icon_size = std::max(1, icon_size_opt.value());
-    ignored_players = ignored_players_opt.value();
-}
-
-std::shared_ptr<MprisBackend> MprisBackend::acquire()
+std::shared_ptr<MprisBackend> MprisBackend::acquire(bool track_media)
 {
     static std::weak_ptr<MprisBackend> shared_backend;
-
-    if (auto existing = shared_backend.lock())
+    auto backend = shared_backend.lock();
+    if (!backend)
     {
-        return existing;
+        backend = std::shared_ptr<MprisBackend>(new MprisBackend());
+        shared_backend = backend;
+        backend->start_mpris();
     }
 
-    auto backend = std::shared_ptr<MprisBackend>(new MprisBackend());
-    shared_backend = backend;
+    if (track_media)
+    {
+        backend->enable_media_tracking();
+    }
 
-    const auto alive = backend->weak_from_this();
+    return backend;
+}
 
-    backend->icon_size_opt.set_callback([alive] ()
+void MprisBackend::enable_media_tracking()
+{
+    if (icon_size_opt)
+    {
+        return;
+    }
+
+    icon_size_opt = std::make_unique<WfOption<int>>("panel/media_icon_size");
+    ignored_players_opt = std::make_unique<WfOption<std::string>>(
+        "panel/media_ignored_players");
+    state.icon_size = std::max(1, icon_size_opt->value());
+    ignored_players = ignored_players_opt->value();
+
+    const auto alive = weak_from_this();
+    icon_size_opt->set_callback([alive] ()
     {
         if (auto self = alive.lock())
         {
@@ -114,7 +192,7 @@ std::shared_ptr<MprisBackend> MprisBackend::acquire()
         }
     });
 
-    backend->ignored_players_opt.set_callback([alive] ()
+    ignored_players_opt->set_callback([alive] ()
     {
         if (auto self = alive.lock())
         {
@@ -122,8 +200,7 @@ std::shared_ptr<MprisBackend> MprisBackend::acquire()
         }
     });
 
-    backend->start_mpris();
-    return backend;
+    refresh_media();
 }
 
 const MprisBackend::State& MprisBackend::get_state() const
@@ -136,11 +213,118 @@ sigc::signal<void()>& MprisBackend::signal_changed()
     return changed;
 }
 
+void MprisBackend::prefer_player(const std::string& player)
+{
+    const auto name = player_prefix + player;
+    if (!player_proxies.count(name) || ignored_player(name))
+    {
+        return;
+    }
+
+    preferred_player = name;
+    refresh_media();
+}
+
+std::string MprisBackend::get_active_player() const
+{
+    return active_player.empty() ? std::string() :
+           active_player.substr(player_prefix.length());
+}
+
+std::map<std::string, std::string> MprisBackend::get_players() const
+{
+    std::map<std::string, std::string> players;
+    if (!players_ready)
+    {
+        return players;
+    }
+
+    for (const auto& [name, player] : player_proxies)
+    {
+        const auto status = get_playback_status(player.proxy);
+        if ((status == "Playing") || (status == "Paused") ||
+            (status == "Stopped"))
+        {
+            players.emplace(name.substr(player_prefix.length()), status);
+        }
+    }
+
+    return players;
+}
+
+std::string MprisBackend::get_player_status(const std::string& player) const
+{
+    auto it = player_proxies.find(player_prefix + player);
+    return it == player_proxies.end() ? "" : get_playback_status(it->second.proxy);
+}
+
+sigc::signal<void()>& MprisBackend::signal_players_changed()
+{
+    return players_changed;
+}
+
+void MprisBackend::notify_players_changed()
+{
+    // Wait for initial discovery to complete before choosing a player.
+    // Otherwise a paused player might be selected before a playing one.
+    if (!players_ready)
+    {
+        if (initial_names_pending)
+        {
+            return;
+        }
+
+        for (const auto& [name, player] : player_proxies)
+        {
+            if (!player.proxy)
+            {
+                return;
+            }
+        }
+
+        players_ready = true;
+    }
+
+    players_changed.emit();
+}
+
+void MprisBackend::control_player(const std::string& player,
+    const char *method, std::int64_t offset)
+{
+    auto it = player_proxies.find(player_prefix + player);
+    if ((it == player_proxies.end()) || !it->second.proxy)
+    {
+        return;
+    }
+
+    GVariant *parameters = nullptr;
+    if (g_strcmp0(method, "Seek") == 0)
+    {
+        parameters = g_variant_new("(x)", static_cast<gint64>(offset));
+    }
+
+    // No widget or backend pointer is captured by the completion callback.
+    g_dbus_proxy_call(it->second.proxy->gobj(), method, parameters,
+        G_DBUS_CALL_FLAGS_NO_AUTO_START, 3000, nullptr,
+        [] (GObject *source, GAsyncResult *result, gpointer)
+    {
+        GError *error = nullptr;
+        VariantPtr reply(g_dbus_proxy_call_finish(G_DBUS_PROXY(source),
+            result, &error), g_variant_unref);
+        if (error)
+        {
+            g_warning("Media control failed: %s", error->message);
+            g_clear_error(&error);
+        }
+    }, nullptr);
+}
+
 MprisBackend::~MprisBackend()
 {
     position_timer.disconnect();
     hide_timer.disconnect();
     metadata_timer.disconnect();
+    metadata_refresh_timer.disconnect();
     owner_changed.disconnect();
 
     for (auto& [name, player] : player_proxies)
@@ -152,15 +336,7 @@ MprisBackend::~MprisBackend()
 
 bool MprisBackend::ignored_player(const std::string& name)
 {
-    const std::string prefix = "org.mpris.MediaPlayer2.";
-    const auto player = name.substr(prefix.length());
-
-    // Ignore playerctld because it is a proxy for other players.
-    if ((player == "playerctld") ||
-        (player.rfind("playerctld.", 0) == 0))
-    {
-        return true;
-    }
+    const auto player = name.substr(player_prefix.length());
 
     std::istringstream stream(ignored_players);
     std::string ignored;
@@ -190,9 +366,8 @@ bool MprisBackend::ignored_player(const std::string& name)
 
 void MprisBackend::add_player(const std::string& name)
 {
-    known_players.insert(name);
-
-    if (ignored_player(name))
+    // Ignore the playerctld proxy for both widgets.
+    if (is_playerctld(name))
     {
         return;
     }
@@ -250,6 +425,24 @@ void MprisBackend::add_player(const std::string& name)
                     return;
                 }
 
+                auto it = player_proxies.find(name);
+                if (it == player_proxies.end())
+                {
+                    return;
+                }
+
+                if (properties.count("Metadata") ||
+                    (std::find(invalidated.begin(), invalidated.end(),
+                        Glib::ustring("Metadata")) != invalidated.end()))
+                {
+                    ++it->second.metadata_revision;
+                }
+
+                if (properties.count("PlaybackStatus") || !invalidated.empty())
+                {
+                    notify_players_changed();
+                }
+
                 if (properties.count("Metadata") ||
                     properties.count("PlaybackStatus") ||
                     properties.count("Rate") ||
@@ -297,6 +490,7 @@ void MprisBackend::add_player(const std::string& name)
 
             g_message("Media: connected to player %s", name.c_str());
 
+            notify_players_changed();
             refresh_media();
         } catch (const Glib::Error& error)
         {
@@ -310,6 +504,7 @@ void MprisBackend::add_player(const std::string& name)
                     disconnect_player(name);
                     g_warning("Media: player connection failed: %s",
                         error.what());
+                    notify_players_changed();
                     refresh_media();
                 }
             }
@@ -320,10 +515,9 @@ void MprisBackend::add_player(const std::string& name)
 
 void MprisBackend::remove_player(const std::string& name)
 {
-    known_players.erase(name);
-
     if (disconnect_player(name))
     {
+        notify_players_changed();
         refresh_media();
     }
 }
@@ -340,6 +534,11 @@ bool MprisBackend::disconnect_player(const std::string& name)
     it->second.seeked.disconnect();
     player_proxies.erase(it);
 
+    if (name == preferred_player)
+    {
+        preferred_player.clear();
+    }
+
     // A new owner of the same bus name is a different player instance.
     if (name == active_player)
     {
@@ -354,41 +553,21 @@ bool MprisBackend::disconnect_player(const std::string& name)
 
 void MprisBackend::update_ignored_players()
 {
-    const std::string ignored = ignored_players_opt.value();
-
+    const std::string ignored = ignored_players_opt->value();
     if (ignored == ignored_players)
     {
         return;
     }
 
+    // This option affects automatic media widget selection only.
+    // The volume popover can still explicitly select any real player.
     ignored_players = ignored;
-    bool removed = false;
-
-    // Keep the names of ignored players so they can be enabled again
-    // without restarting the player or querying D-Bus for all names.
-    for (const auto& name : known_players)
-    {
-        if (ignored_player(name))
-        {
-            if (disconnect_player(name))
-            {
-                removed = true;
-            }
-        } else
-        {
-            add_player(name);
-        }
-    }
-
-    if (removed)
-    {
-        refresh_media();
-    }
+    refresh_media();
 }
 
 void MprisBackend::update_icon_size()
 {
-    const int size = std::max(1, icon_size_opt.value());
+    const int size = std::max(1, icon_size_opt->value());
 
     if (size == state.icon_size)
     {
@@ -505,6 +684,7 @@ void MprisBackend::start_mpris()
                 {
                     initial_names_pending = false;
                     changed_players.clear();
+                    notify_players_changed();
                 }
             });
         } catch (const Glib::Error& error)
@@ -521,16 +701,35 @@ void MprisBackend::start_mpris()
 void MprisBackend::refresh_media(bool allow_filename,
     const std::string& changed_player)
 {
+    // The volume widget does not need artwork, metadata or position polling.
+    if (!icon_size_opt)
+    {
+        return;
+    }
+
     auto selected = player_proxies.end();
     int best_rank = 0;
 
-    // Prefer playing players over paused players.
-    // Keep the current player when priorities are equal.
+    // Honor an explicit selection before applying automatic playback priority.
+    // A stopped player is eligible only when explicitly selected and has a track.
     for (auto it = player_proxies.begin();
          it != player_proxies.end(); ++it)
     {
+        if (ignored_player(it->first))
+        {
+            continue;
+        }
+
         const auto status =
             get_playback_status(it->second.proxy);
+
+        if ((it->first == preferred_player) &&
+            ((status == "Playing") || (status == "Paused") ||
+             ((status == "Stopped") && has_track(it->second.proxy))))
+        {
+            selected = it;
+            break;
+        }
 
         int rank = 0;
 
@@ -562,6 +761,8 @@ void MprisBackend::refresh_media(bool allow_filename,
     if (selected == player_proxies.end())
     {
         metadata_timer.disconnect();
+        metadata_refresh_timer.disconnect();
+        ++metadata_refresh_request;
 
         ++position_request;
 
@@ -569,6 +770,7 @@ void MprisBackend::refresh_media(bool allow_filename,
         current_track.clear();
 
         playing     = false;
+        stopped     = false;
         position_us = -1;
         duration_us = -1;
 
@@ -781,7 +983,21 @@ void MprisBackend::refresh_media(bool allow_filename,
     current_track = track_key;
     position_timestamp = g_get_monotonic_time();
 
-    playing = best_rank == 2;
+    const auto status = get_playback_status(proxy);
+    const bool playback_restarted = stopped && (status == "Playing");
+    const bool playback_stopped   = !stopped && (status == "Stopped");
+    playing = status == "Playing";
+    stopped = status == "Stopped";
+
+    if (player_changed || playback_restarted)
+    {
+        schedule_metadata_refresh();
+    } else if (playback_stopped)
+    {
+        metadata_refresh_timer.disconnect();
+        ++metadata_refresh_request;
+    }
+
     state.playing = playing;
 
     playback_rate = 1.0;
@@ -803,6 +1019,113 @@ void MprisBackend::refresh_media(bool allow_filename,
 
     state.visible = true;
     changed.emit();
+}
+
+void MprisBackend::schedule_metadata_refresh()
+{
+    metadata_refresh_timer.disconnect();
+    ++metadata_refresh_request;
+
+    // Give players time to publish newly generated artwork. This is a
+    // one-shot refresh, not a periodic metadata poll.
+    metadata_refresh_timer = Glib::signal_timeout().connect(
+        [alive = weak_from_this()] ()
+    {
+        if (auto self = alive.lock())
+        {
+            self->request_metadata_refresh();
+        }
+
+        return false;
+    }, 250);
+}
+
+void MprisBackend::request_metadata_refresh()
+{
+    const auto name = active_player;
+    auto it = player_proxies.find(name);
+    if ((it == player_proxies.end()) || !it->second.proxy)
+    {
+        return;
+    }
+
+    auto proxy = it->second.proxy;
+    const auto generation = it->second.generation;
+    const auto revision   = it->second.metadata_revision;
+    const auto request    = metadata_refresh_request;
+    auto alive = weak_from_this();
+
+    using Parameters =
+        Glib::Variant<std::tuple<Glib::ustring, Glib::ustring>>;
+    auto parameters = Parameters::create(std::make_tuple(
+        Glib::ustring("org.mpris.MediaPlayer2.Player"),
+        Glib::ustring("Metadata")));
+
+    proxy->call("org.freedesktop.DBus.Properties.Get",
+        [alive, proxy, name, generation, revision, request]
+        (const Glib::RefPtr<Gio::AsyncResult>& result)
+    {
+        auto self = alive.lock();
+        try {
+            auto reply = proxy->call_finish(result);
+            if (!self || (self->active_player != name) ||
+                (self->metadata_refresh_request != request))
+            {
+                return;
+            }
+
+            auto it = self->player_proxies.find(name);
+            if ((it == self->player_proxies.end()) ||
+                (it->second.generation != generation) ||
+                (it->second.metadata_revision != revision))
+            {
+                return;
+            }
+
+            if (!g_variant_is_of_type(reply.gobj(), G_VARIANT_TYPE("(v)")))
+            {
+                return;
+            }
+
+            VariantPtr wrapped(g_variant_get_child_value(reply.gobj(), 0),
+                g_variant_unref);
+            VariantPtr metadata(g_variant_get_variant(wrapped.get()),
+                g_variant_unref);
+            if (!g_variant_is_of_type(metadata.get(), G_VARIANT_TYPE_VARDICT))
+            {
+                return;
+            }
+
+            VariantPtr cached(g_dbus_proxy_get_cached_property(
+                proxy->gobj(), "Metadata"), g_variant_unref);
+
+            // Do not replace newer signal-driven metadata with an old reply.
+            // Updating the proxy cache does not emit PropertiesChanged.
+            if (!cached || !g_variant_equal(cached.get(), metadata.get()))
+            {
+                g_dbus_proxy_set_cached_property(proxy->gobj(), "Metadata",
+                    metadata.get());
+                self->refresh_media(true, name);
+            }
+
+            // The URI may have been valid before the image file was ready.
+            if ((self->active_player == name) && !self->state.artwork &&
+                !self->current_art_url.empty())
+            {
+                self->update_album_art(self->current_art_url, true);
+                if (self->state.artwork)
+                {
+                    self->changed.emit();
+                }
+            }
+        } catch (const Glib::Error& error)
+        {
+            if (self && (self->metadata_refresh_request == request))
+            {
+                g_debug("Media: metadata refresh failed: %s", error.what());
+            }
+        }
+    }, nullptr, parameters, 3000);
 }
 
 std::int64_t MprisBackend::current_position() const
@@ -840,7 +1163,10 @@ void MprisBackend::update_position_text(bool notify)
         " | " +
         format_time(duration_us);
 
-    if (!playing)
+    if (stopped)
+    {
+        text += " STOPPED";
+    } else if (!playing)
     {
         text += " PAUSED";
     }
@@ -1005,7 +1331,7 @@ void MprisBackend::update_album_art(
             g_object_unref);
 
         GError *error = nullptr;
-        auto pixbuf = gdk_pixbuf_new_from_stream_at_scale(
+        auto pixbuf   = gdk_pixbuf_new_from_stream_at_scale(
             stream.get(), state.icon_size, state.icon_size, TRUE,
             nullptr, &error);
 
