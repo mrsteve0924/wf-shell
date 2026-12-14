@@ -12,6 +12,14 @@
 namespace
 {
 using VariantPtr = std::unique_ptr<GVariant, decltype(&g_variant_unref)>;
+const std::string player_prefix = "org.mpris.MediaPlayer2.";
+
+bool is_playerctld(const std::string& name)
+{
+    const auto player = name.substr(player_prefix.length());
+    return (player == "playerctld") ||
+           (player.rfind("playerctld.", 0) == 0);
+}
 
 std::string get_playback_status(
     const Glib::RefPtr<Gio::DBus::Proxy>& proxy)
@@ -85,27 +93,40 @@ bool is_filename_title(const std::string& title)
 }
 }
 
-MprisBackend::MprisBackend()
-{
-    state.icon_size = std::max(1, icon_size_opt.value());
-    ignored_players = ignored_players_opt.value();
-}
-
-std::shared_ptr<MprisBackend> MprisBackend::acquire()
+std::shared_ptr<MprisBackend> MprisBackend::acquire(bool track_media)
 {
     static std::weak_ptr<MprisBackend> shared_backend;
-
-    if (auto existing = shared_backend.lock())
+    auto backend = shared_backend.lock();
+    if (!backend)
     {
-        return existing;
+        backend = std::shared_ptr<MprisBackend>(new MprisBackend());
+        shared_backend = backend;
+        backend->start_mpris();
     }
 
-    auto backend = std::shared_ptr<MprisBackend>(new MprisBackend());
-    shared_backend = backend;
+    if (track_media)
+    {
+        backend->enable_media_tracking();
+    }
 
-    const auto alive = backend->weak_from_this();
+    return backend;
+}
 
-    backend->icon_size_opt.set_callback([alive] ()
+void MprisBackend::enable_media_tracking()
+{
+    if (icon_size_opt)
+    {
+        return;
+    }
+
+    icon_size_opt = std::make_unique<WfOption<int>>("panel/media_icon_size");
+    ignored_players_opt = std::make_unique<WfOption<std::string>>(
+        "panel/media_ignored_players");
+    state.icon_size = std::max(1, icon_size_opt->value());
+    ignored_players = ignored_players_opt->value();
+
+    const auto alive = weak_from_this();
+    icon_size_opt->set_callback([alive] ()
     {
         if (auto self = alive.lock())
         {
@@ -113,7 +134,7 @@ std::shared_ptr<MprisBackend> MprisBackend::acquire()
         }
     });
 
-    backend->ignored_players_opt.set_callback([alive] ()
+    ignored_players_opt->set_callback([alive] ()
     {
         if (auto self = alive.lock())
         {
@@ -121,8 +142,7 @@ std::shared_ptr<MprisBackend> MprisBackend::acquire()
         }
     });
 
-    backend->start_mpris();
-    return backend;
+    refresh_media();
 }
 
 const MprisBackend::State& MprisBackend::get_state() const
@@ -133,6 +153,94 @@ const MprisBackend::State& MprisBackend::get_state() const
 sigc::signal<void()>& MprisBackend::signal_changed()
 {
     return changed;
+}
+
+std::map<std::string, std::string> MprisBackend::get_players() const
+{
+    std::map<std::string, std::string> players;
+    if (!players_ready)
+    {
+        return players;
+    }
+
+    for (const auto& [name, player] : player_proxies)
+    {
+        const auto status = get_playback_status(player.proxy);
+        if ((status == "Playing") || (status == "Paused") ||
+            (status == "Stopped"))
+        {
+            players.emplace(name.substr(player_prefix.length()), status);
+        }
+    }
+
+    return players;
+}
+
+std::string MprisBackend::get_player_status(const std::string& player) const
+{
+    auto it = player_proxies.find(player_prefix + player);
+    return it == player_proxies.end() ? "" : get_playback_status(it->second.proxy);
+}
+
+sigc::signal<void()>& MprisBackend::signal_players_changed()
+{
+    return players_changed;
+}
+
+void MprisBackend::notify_players_changed()
+{
+    // Wait for initial discovery to complete before choosing a player.
+    // Otherwise a paused player might be selected before a playing one.
+    if (!players_ready)
+    {
+        if (initial_names_pending)
+        {
+            return;
+        }
+
+        for (const auto& [name, player] : player_proxies)
+        {
+            if (!player.proxy)
+            {
+                return;
+            }
+        }
+
+        players_ready = true;
+    }
+
+    players_changed.emit();
+}
+
+void MprisBackend::control_player(const std::string& player,
+    const char *method, std::int64_t offset)
+{
+    auto it = player_proxies.find(player_prefix + player);
+    if ((it == player_proxies.end()) || !it->second.proxy)
+    {
+        return;
+    }
+
+    GVariant *parameters = nullptr;
+    if (g_strcmp0(method, "Seek") == 0)
+    {
+        parameters = g_variant_new("(x)", static_cast<gint64>(offset));
+    }
+
+    // No widget or backend pointer is captured by the completion callback.
+    g_dbus_proxy_call(it->second.proxy->gobj(), method, parameters,
+        G_DBUS_CALL_FLAGS_NO_AUTO_START, 3000, nullptr,
+        [] (GObject *source, GAsyncResult *result, gpointer)
+    {
+        GError *error = nullptr;
+        VariantPtr reply(g_dbus_proxy_call_finish(G_DBUS_PROXY(source),
+            result, &error), g_variant_unref);
+        if (error)
+        {
+            g_warning("Media control failed: %s", error->message);
+            g_clear_error(&error);
+        }
+    }, nullptr);
 }
 
 MprisBackend::~MprisBackend()
@@ -151,15 +259,7 @@ MprisBackend::~MprisBackend()
 
 bool MprisBackend::ignored_player(const std::string& name)
 {
-    const std::string prefix = "org.mpris.MediaPlayer2.";
-    const auto player = name.substr(prefix.length());
-
-    // Ignore playerctld because it is a proxy for other players.
-    if ((player == "playerctld") ||
-        (player.rfind("playerctld.", 0) == 0))
-    {
-        return true;
-    }
+    const auto player = name.substr(player_prefix.length());
 
     std::istringstream stream(ignored_players);
     std::string ignored;
@@ -189,9 +289,8 @@ bool MprisBackend::ignored_player(const std::string& name)
 
 void MprisBackend::add_player(const std::string& name)
 {
-    known_players.insert(name);
-
-    if (ignored_player(name))
+    // Ignore the playerctld proxy for both widgets.
+    if (is_playerctld(name))
     {
         return;
     }
@@ -249,6 +348,11 @@ void MprisBackend::add_player(const std::string& name)
                     return;
                 }
 
+                if (properties.count("PlaybackStatus") || !invalidated.empty())
+                {
+                    notify_players_changed();
+                }
+
                 if (properties.count("Metadata") ||
                     properties.count("PlaybackStatus") ||
                     properties.count("Rate") ||
@@ -296,6 +400,7 @@ void MprisBackend::add_player(const std::string& name)
 
             g_message("Media: connected to player %s", name.c_str());
 
+            notify_players_changed();
             refresh_media();
         } catch (const Glib::Error& error)
         {
@@ -309,6 +414,7 @@ void MprisBackend::add_player(const std::string& name)
                     disconnect_player(name);
                     g_warning("Media: player connection failed: %s",
                         error.what());
+                    notify_players_changed();
                     refresh_media();
                 }
             }
@@ -319,10 +425,9 @@ void MprisBackend::add_player(const std::string& name)
 
 void MprisBackend::remove_player(const std::string& name)
 {
-    known_players.erase(name);
-
     if (disconnect_player(name))
     {
+        notify_players_changed();
         refresh_media();
     }
 }
@@ -353,41 +458,21 @@ bool MprisBackend::disconnect_player(const std::string& name)
 
 void MprisBackend::update_ignored_players()
 {
-    const std::string ignored = ignored_players_opt.value();
-
+    const std::string ignored = ignored_players_opt->value();
     if (ignored == ignored_players)
     {
         return;
     }
 
+    // This option affects automatic media widget selection only.
+    // The volume popover can still explicitly select any real player.
     ignored_players = ignored;
-    bool removed = false;
-
-    // Keep the names of ignored players so they can be enabled again
-    // without restarting the player or querying D-Bus for all names.
-    for (const auto& name : known_players)
-    {
-        if (ignored_player(name))
-        {
-            if (disconnect_player(name))
-            {
-                removed = true;
-            }
-        } else
-        {
-            add_player(name);
-        }
-    }
-
-    if (removed)
-    {
-        refresh_media();
-    }
+    refresh_media();
 }
 
 void MprisBackend::update_icon_size()
 {
-    const int size = std::max(1, icon_size_opt.value());
+    const int size = std::max(1, icon_size_opt->value());
 
     if (size == state.icon_size)
     {
@@ -504,6 +589,7 @@ void MprisBackend::start_mpris()
                 {
                     initial_names_pending = false;
                     changed_players.clear();
+                    notify_players_changed();
                 }
             });
         } catch (const Glib::Error& error)
@@ -520,6 +606,12 @@ void MprisBackend::start_mpris()
 void MprisBackend::refresh_media(bool allow_filename,
     const std::string& changed_player)
 {
+    // The volume widget does not need artwork, metadata or position polling.
+    if (!icon_size_opt)
+    {
+        return;
+    }
+
     auto selected = player_proxies.end();
     int best_rank = 0;
 
@@ -528,6 +620,11 @@ void MprisBackend::refresh_media(bool allow_filename,
     for (auto it = player_proxies.begin();
          it != player_proxies.end(); ++it)
     {
+        if (ignored_player(it->first))
+        {
+            continue;
+        }
+
         const auto status =
             get_playback_status(it->second.proxy);
 

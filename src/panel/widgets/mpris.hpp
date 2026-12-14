@@ -26,24 +26,34 @@ class MprisBackend : public std::enable_shared_from_this<MprisBackend>
     };
 
     // One backend per wf-panel process, retained only by its subscribers.
-    static std::shared_ptr<MprisBackend> acquire();
+    static std::shared_ptr<MprisBackend> acquire(bool track_media = true);
     ~MprisBackend();
 
     const State& get_state() const;
     sigc::signal<void()>& signal_changed();
 
+    // Independent player selection for playback controls.
+    std::map<std::string, std::string> get_players() const;
+    std::string get_player_status(const std::string& player) const;
+    sigc::signal<void()>& signal_players_changed();
+    void control_player(const std::string& player, const char *method,
+        std::int64_t offset = 0);
+
   private:
-    MprisBackend();
+    MprisBackend() = default;
+    void enable_media_tracking();
     MprisBackend(const MprisBackend&) = delete;
     MprisBackend& operator =(const MprisBackend&) = delete;
 
     State state;
     sigc::signal<void()> changed;
+    sigc::signal<void()> players_changed;
+    bool players_ready = false;
+    void notify_players_changed();
 
     Glib::RefPtr<Gio::DBus::Proxy> manager_proxy;
     sigc::connection owner_changed;
 
-    std::set<std::string> known_players;
     std::set<std::string> changed_players;
     bool initial_names_pending = true;
 
@@ -96,6 +106,7 @@ class MprisBackend : public std::enable_shared_from_this<MprisBackend>
         bool force = false);
 
     std::string ignored_players;
-    WfOption<int> icon_size_opt{"panel/media_icon_size"};
-    WfOption<std::string> ignored_players_opt{"panel/media_ignored_players"};
+    // These options are registered only on the media widget branch.
+    std::unique_ptr<WfOption<int>> icon_size_opt;
+    std::unique_ptr<WfOption<std::string>> ignored_players_opt;
 };
