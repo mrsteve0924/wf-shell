@@ -614,6 +614,45 @@ battery_description_font = 0em default
 # Icon size for battery. Relative to locker font size
 battery_icon_size = 3.0
 
+# Media widget
+
+# Add "media" to one of the panel's widget lists to display
+# information about the active MPRIS media player.
+
+# Album artwork size in pixels.
+# Currently only local artwork files are supported.
+# media_icon_size = 40
+
+# Maximum number of characters displayed in the artist and
+# track title, including the ellipsis when truncated.
+# media_max_width_chars = 50
+
+# Comma-separated list of media players to ignore.
+# media_ignored_players =
+
+# Media widget CSS classes:
+#
+# .media           - Entire media widget
+# .media .albumart - Album artwork
+# .media .track    - Artist and track title
+# .media .position - Elapsed time and duration
+# .media.playing   - Widget while playing
+# .media.paused    - Widget while paused
+#
+# Example custom CSS:
+#
+# .wf-panel .media .track {
+#     font-weight: bold;
+# }
+#
+# .wf-panel .media.paused .position {
+#     color: orange;
+# }
+#
+# .wf-panel .media.paused .albumart {
+#     opacity: 0.5;
+# }
+
 ### VOLUME ###
 
 volume_enable = true

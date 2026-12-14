@@ -20,6 +20,7 @@
 #include "widgets/language.hpp"
 #include "widgets/menu/menu.hpp"
 #include "widgets/clock.hpp"
+#include "widgets/media.hpp"
 #ifdef HAVE_WEATHER
     #include "widgets/weather.hpp"
 #endif
@@ -213,6 +214,11 @@ class WayfirePanel::impl
         if (name == "clock")
         {
             return Widget(new WayfireClock());
+        }
+
+        if (name == "media")
+        {
+            return Widget(new WayfireMedia());
         }
 
 #ifdef HAVE_WEATHER
