@@ -8,11 +8,13 @@
 #include <pulse/pulseaudio.h>
 #include <gvc-mixer-control.h>
 #include <wayfire/util/duration.hpp>
-#include <gio/gio.h>
+#include <memory>
 #include <gtkmm/dropdown.h>
 #include <vector>
 #include <string>
 #include <optional>
+
+class MprisBackend;
 
 class WayfireVolume : public WayfireWidget
 {
@@ -23,10 +25,9 @@ class WayfireVolume : public WayfireWidget
     Gtk::Box media_controls{Gtk::Orientation::HORIZONTAL, 6};
     Gtk::Button mute_button;
     std::unique_ptr<WayfireMenuWidget> button;
-    Gtk::Button *play_pause_button    = nullptr;
-    GSubprocess *playback_monitor     = nullptr;
-    GDataInputStream *playback_stream = nullptr;
-    GCancellable *playback_cancellable = nullptr;
+    Gtk::Button *play_pause_button = nullptr;
+    std::shared_ptr<MprisBackend> mpris_backend;
+    sigc::connection playback_changed;
 
     Gtk::Popover volume_tooltip;
     Gtk::Label volume_tooltip_label;
@@ -50,10 +51,8 @@ class WayfireVolume : public WayfireWidget
     void setup_media_controls();
     void start_playback_monitor();
     void stop_playback_monitor();
-    void read_playback_status();
     void follow_playback_status();
     void refresh_playback_players();
-    void clear_playback_monitor();
 
     void set_playback_players(
         const std::vector<std::string>& players,
@@ -64,9 +63,6 @@ class WayfireVolume : public WayfireWidget
     std::vector<std::string> playback_players;
 
     bool updating_playback_selector = false;
-
-    GDBusConnection *playback_bus = nullptr;
-    guint playback_subscription   = 0;
 
     GvcMixerControl *gvc_control;
     GvcMixerStream *gvc_stream = NULL;
