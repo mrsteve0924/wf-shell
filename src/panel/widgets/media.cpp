@@ -3,7 +3,7 @@
 
 void WayfireMedia::init(Gtk::Box *container)
 {
-    backend = MprisBackend::acquire();
+    backend = MediaTracking::acquire();
     const int icon_size = backend->get_state().icon_size;
 
     const int max_width_chars = std::max(1, max_width_chars_opt.value());
