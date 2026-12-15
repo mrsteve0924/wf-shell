@@ -41,7 +41,10 @@ void WayfireMedia::init(Gtk::Box *container)
     {
         track_label.set_max_width_chars(
             std::max(1, max_width_chars_opt.value()));
-        update_track_label(backend->get_state().track);
+
+        const auto state = backend->get_state();
+        update_track_label(state.track);
+        update_tooltip(state.track, state.tooltip);
     });
 
     backend_changed = backend->signal_changed().connect([this] ()
@@ -75,6 +78,28 @@ void WayfireMedia::update_track_label(const std::string& track)
     track_label.set_text(display_track);
 }
 
+void WayfireMedia::update_tooltip(const std::string& track,
+    const std::string& album_info)
+{
+    const int max_width_chars = std::max(1, max_width_chars_opt.value());
+    std::string tooltip;
+
+    if (Glib::ustring(track).size() >
+        static_cast<std::size_t>(max_width_chars))
+    {
+        tooltip = track;
+    }
+
+    if (!tooltip.empty())
+    {
+        tooltip += "\n";
+    }
+
+    tooltip += album_info.empty() ? "No album info" : album_info;
+
+    box.set_tooltip_text(tooltip);
+}
+
 void WayfireMedia::update_display()
 {
     // Copy the snapshot so every field belongs to the same update.
@@ -98,9 +123,10 @@ void WayfireMedia::update_display()
             state.position + "</span>");
     }
 
-    if (state.tooltip != displayed.tooltip)
+    if ((state.tooltip != displayed.tooltip) ||
+        (state.track != displayed.track))
     {
-        box.set_tooltip_text(state.tooltip);
+        update_tooltip(state.track, state.tooltip);
     }
 
     if (state.artwork != displayed.artwork)

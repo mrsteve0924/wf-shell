@@ -22,6 +22,8 @@ class WayfireMedia : public WayfireWidget
     WfOption<int> max_width_chars_opt{"panel/media_max_width_chars"};
 
     void update_track_label(const std::string& track);
+    void update_tooltip(const std::string& track,
+        const std::string& album_info);
     void update_display();
 
   public:
