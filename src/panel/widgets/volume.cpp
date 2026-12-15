@@ -238,7 +238,7 @@ void WayfireVolume::start_playback_monitor()
 {
     if (!mpris_backend)
     {
-        mpris_backend    = MprisBackend::acquire(false);
+        mpris_backend    = MprisBackend::acquire();
         playback_changed = mpris_backend->signal_players_changed().connect(
             [this] ()
         {
