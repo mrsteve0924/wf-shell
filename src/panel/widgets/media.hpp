@@ -7,6 +7,10 @@
 #include <memory>
 #include <wf-option-wrap.hpp>
 
+#ifdef HAVE_PULSE
+    #include "volume.hpp"
+#endif
+
 class WayfireMedia : public WayfireWidget
 {
     Gtk::Box box{Gtk::Orientation::HORIZONTAL, 5};
@@ -23,6 +27,16 @@ class WayfireMedia : public WayfireWidget
 
     void update_track_label(const std::string& track);
     void update_display();
+
+    void set_width_locked(bool locked);
+    bool width_locked = false;
+
+#ifdef HAVE_PULSE
+    std::unique_ptr<WayfireVolume> volume_controls;
+
+    WfOption<bool> volume_controls_opt{"panel/media_volume_controls"};
+    WfOption<bool> show_when_inactive_opt{"panel/media_show_when_inactive"};
+#endif
 
   public:
     void init(Gtk::Box *container) override;

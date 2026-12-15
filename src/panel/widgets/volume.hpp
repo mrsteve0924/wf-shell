@@ -13,12 +13,15 @@
 #include <vector>
 #include <string>
 #include <optional>
+#include <functional>
 
 class MprisBackend;
 
 class WayfireVolume : public WayfireWidget
 {
     Gtk::Image main_image;
+    Gtk::Box combined_content{Gtk::Orientation::HORIZONTAL};
+    Gtk::Widget *custom_content = nullptr;
     WayfireAnimatedScale volume_scale;
     Gtk::Box popup_content{Gtk::Orientation::VERTICAL};
     Gtk::Box volume_controls{Gtk::Orientation::HORIZONTAL, 6};
@@ -43,6 +46,7 @@ class WayfireVolume : public WayfireWidget
     WfOption<double> timeout{"panel/volume_display_timeout"};
     WfOption<double> scroll_sensitivity{"panel/volume_scroll_sensitivity"};
     WfOption<std::string> right_click_command{"panel/volume_right_click_command"};
+    WfOption<std::string> media_right_click_command{"panel/media_right_click_command"};
 
     void on_volume_value_changed();
     void update_mute_button();
@@ -97,6 +101,10 @@ class WayfireVolume : public WayfireWidget
 
   public:
     void init(Gtk::Box *container) override;
+    void init_with_content(Gtk::Box *container, Gtk::Widget& content,
+        std::function<void(bool)> on_popover_changed = {});
+    void set_content_visible(bool visible, bool show_fallback);
+    bool is_popover_visible();
     virtual ~WayfireVolume();
 
     /** Update the icon based on volume and muted state */

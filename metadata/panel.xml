@@ -359,6 +359,21 @@
 		</group>
 		<group>
 			<_short>Media</_short>
+			<option name="media_volume_controls" type="bool">
+				<_short>Enable Volume Controls</_short>
+				<_long>Enable the volume and playback controls popover in the media widget. Requires PulseAudio support.</_long>
+				<default>false</default>
+			</option>
+			<option name="media_show_when_inactive" type="bool">
+				<_short>Show When Inactive</_short>
+				<_long>Display a volume icon when no eligible media player is active and volume controls are enabled.</_long>
+				<default>false</default>
+			</option>
+			<option name="media_right_click_command" type="string">
+				<_short>Right Click Command</_short>
+				<_long>Command to execute when right-clicking the media widget with volume controls enabled.</_long>
+				<default/>
+			</option>
 			<option name="media_icon_size" type="int">
 				<_short>Album Artwork Size</_short>
 				<_long>Size of album artwork in pixels. Currently only local artwork files are supported.</_long>

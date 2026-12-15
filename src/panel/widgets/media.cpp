@@ -34,13 +34,40 @@ void WayfireMedia::init(Gtk::Box *container)
     box.append(album_art);
     box.append(text_box);
 
-    container->append(box);
+#ifdef HAVE_PULSE
+    if (volume_controls_opt.value())
+    {
+        volume_controls = std::make_unique<WayfireVolume>();
+        volume_controls->init_with_content(container, box,
+            [this] (bool open)
+        {
+            set_width_locked(open);
+        });
+
+        volume_controls->set_content_visible(
+            false, show_when_inactive_opt.value());
+
+        show_when_inactive_opt.set_callback([this] ()
+        {
+            volume_controls->set_content_visible(
+                backend->get_state().visible,
+                show_when_inactive_opt.value());
+        });
+    } else
+#endif
+    {
+        container->append(box);
+    }
 
     box.hide();
     max_width_chars_opt.set_callback([this] ()
     {
-        track_label.set_max_width_chars(
-            std::max(1, max_width_chars_opt.value()));
+        if (!width_locked)
+        {
+            track_label.set_max_width_chars(
+                std::max(1, max_width_chars_opt.value()));
+        }
+
         update_track_label(backend->get_state().track);
     });
 
@@ -55,9 +82,49 @@ void WayfireMedia::init(Gtk::Box *container)
 
 WayfireMedia::~WayfireMedia()
 {
+#ifdef HAVE_PULSE
+    show_when_inactive_opt.set_callback({});
+#endif
+
     max_width_chars_opt.set_callback({});
     backend_changed.disconnect();
     backend.reset();
+}
+
+void WayfireMedia::set_width_locked(bool locked)
+{
+    if (locked == width_locked)
+    {
+        return;
+    }
+
+    if (locked)
+    {
+        const int width = text_box.get_width();
+
+        if (!box.get_visible() || (width <= 0))
+        {
+            return;
+        }
+
+        text_box.set_size_request(width, -1);
+
+        track_label.set_max_width_chars(1);
+
+        position_label.set_ellipsize(Pango::EllipsizeMode::END);
+        position_label.set_max_width_chars(1);
+    } else
+    {
+        text_box.set_size_request(-1, -1);
+
+        track_label.set_max_width_chars(
+            std::max(1, max_width_chars_opt.value()));
+
+        position_label.set_max_width_chars(-1);
+        position_label.set_ellipsize(Pango::EllipsizeMode::NONE);
+    }
+
+    width_locked = locked;
 }
 
 void WayfireMedia::update_track_label(const std::string& track)
@@ -101,6 +168,14 @@ void WayfireMedia::update_display()
     if (state.tooltip != displayed.tooltip)
     {
         box.set_tooltip_text(state.tooltip);
+
+#ifdef HAVE_PULSE
+        if (volume_controls && volume_controls->is_popover_visible())
+        {
+            box.set_has_tooltip(false);
+        }
+
+#endif
     }
 
     if (state.artwork != displayed.artwork)
@@ -129,7 +204,16 @@ void WayfireMedia::update_display()
 
     if (state.visible != displayed.visible)
     {
-        box.set_visible(state.visible);
+#ifdef HAVE_PULSE
+        if (volume_controls)
+        {
+            volume_controls->set_content_visible(
+                state.visible, show_when_inactive_opt.value());
+        } else
+#endif
+        {
+            box.set_visible(state.visible);
+        }
     }
 
     displayed = state;

@@ -54,6 +54,11 @@ void WayfireVolume::set_volume(pa_volume_t volume, set_volume_flags_t flags)
 
 void WayfireVolume::show_volume_feedback()
 {
+    if (custom_content)
+    {
+        return;
+    }
+
     feedback_idle.disconnect();
     tooltip_delay.disconnect();
     tooltip_hide_timeout.disconnect();
@@ -463,6 +468,12 @@ void WayfireVolume::setup_media_controls()
 
 void WayfireVolume::init(Gtk::Box *container)
 {
+    init_with_content(container, main_image);
+}
+
+void WayfireVolume::init_with_content(Gtk::Box *container,
+    Gtk::Widget& content, std::function<void(bool)> on_popover_changed)
+{
     main_image.add_css_class("widget-icon");
     button = std::make_unique<WayfireMenuWidget>("panel", "volume");
     button->set_keyboard_interactive(false);
@@ -498,6 +509,11 @@ void WayfireVolume::init(Gtk::Box *container)
 
     signals.push_back(tooltip_motion->signal_enter().connect([this] (double, double)
     {
+        if (custom_content)
+        {
+            return;
+        }
+
         tooltip_hovered = true;
         tooltip_delay.disconnect();
         tooltip_delay = Glib::signal_timeout().connect([this] ()
@@ -541,7 +557,9 @@ void WayfireVolume::init(Gtk::Box *container)
     signals.push_back(right_click_gesture->signal_released().connect(
         [this] (int, double, double)
     {
-        auto command = right_click_command.value();
+        auto command = custom_content ?
+            media_right_click_command.value() :
+            right_click_command.value();
         if (!command.empty())
         {
             try {
@@ -572,6 +590,11 @@ void WayfireVolume::init(Gtk::Box *container)
 
     signals.push_back(scroll_gesture->signal_scroll().connect([=] (double dx, double dy)
     {
+        if (custom_content)
+        {
+            return false;
+        }
+
         int change = 0;
         if (scroll_gesture->get_unit() == Gdk::ScrollUnit::WHEEL)
         {
@@ -633,7 +656,17 @@ void WayfireVolume::init(Gtk::Box *container)
 
     /* Setup layout */
     container->append(*button);
-    button->set_child(main_image);
+    if (&content == &main_image)
+    {
+        button->set_child(main_image);
+    } else
+    {
+        custom_content = &content;
+        combined_content.append(main_image);
+        combined_content.append(content);
+        button->set_child(combined_content);
+    }
+
     setup_media_controls();
     volume_controls.append(mute_button);
     volume_controls.append(volume_scale);
@@ -647,8 +680,20 @@ void WayfireVolume::init(Gtk::Box *container)
 
     button->set_popup_child(popup_content);
 
-    signals.push_back(button->signal_popup().connect([this] ()
+    signals.push_back(button->signal_popup().connect(
+        [this, on_popover_changed] ()
     {
+        if (custom_content)
+        {
+            custom_content->set_has_tooltip(false);
+            custom_content->trigger_tooltip_query();
+        }
+
+        if (on_popover_changed)
+        {
+            on_popover_changed(true);
+        }
+
         if (button->is_manual_popup())
         {
             start_playback_monitor();
@@ -658,13 +703,48 @@ void WayfireVolume::init(Gtk::Box *container)
         }
     }));
 
-    signals.push_back(button->signal_popdown().connect([this] ()
+    signals.push_back(button->signal_popdown().connect(
+        [this, on_popover_changed] ()
     {
         stop_playback_monitor();
         media_controls.set_visible(false);
+
+        if (custom_content)
+        {
+            custom_content->set_has_tooltip(
+                !custom_content->get_tooltip_text().empty());
+        }
+
+        if (on_popover_changed)
+        {
+            on_popover_changed(false);
+        }
     }));
     /* Override scroll bar as it isn't needed here */
     button->get_scroll().set_policy(Gtk::PolicyType::NEVER, Gtk::PolicyType::NEVER);
+}
+
+void WayfireVolume::set_content_visible(bool visible, bool show_fallback)
+{
+    if (custom_content)
+    {
+        const bool show_widget = visible || show_fallback;
+
+        if ((!show_widget || (custom_content->get_visible() != visible)) &&
+            button->is_popup_visible())
+        {
+            button->popdown();
+        }
+
+        custom_content->set_visible(visible);
+        main_image.set_visible(!visible && show_fallback);
+        button->set_visible(show_widget);
+    }
+}
+
+bool WayfireVolume::is_popover_visible()
+{
+    return button && button->is_popup_visible();
 }
 
 WayfireVolume::~WayfireVolume()
