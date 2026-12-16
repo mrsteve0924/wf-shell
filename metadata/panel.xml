@@ -374,10 +374,65 @@
 				<_long>Command to execute when right-clicking the media widget with volume controls enabled.</_long>
 				<default/>
 			</option>
+			<option name="media_show_album_art" type="bool">
+				<_short>Show Album Artwork</_short>
+				<_long>Display album artwork in the media widget.</_long>
+				<default>true</default>
+			</option>
+			<option name="media_show_track" type="bool">
+				<_short>Show Track Information</_short>
+				<_long>Display the artist and track title.</_long>
+				<default>true</default>
+			</option>
+			<option name="media_show_position" type="bool">
+				<_short>Show Playback Position</_short>
+				<_long>Display elapsed time, duration and playback status.</_long>
+				<default>true</default>
+			</option>
+			<option name="media_layout" type="string">
+				<_short>Media Layout</_short>
+				<_long>Arrange track information and playback position vertically or horizontally.</_long>
+				<default>stacked</default>
+				<desc>
+					<value>stacked</value>
+					<_name>Stacked</_name>
+				</desc>
+				<desc>
+					<value>inline</value>
+					<_name>Inline</_name>
+				</desc>
+			</option>
+			<option name="media_tooltip_track" type="string">
+				<_short>Track Information Tooltip</_short>
+				<_long>Control when the full artist and track title appear in the tooltip.</_long>
+				<default>auto</default>
+				<desc>
+					<value>auto</value>
+					<_name>When hidden or truncated</_name>
+				</desc>
+				<desc>
+					<value>always</value>
+					<_name>Always</_name>
+				</desc>
+				<desc>
+					<value>never</value>
+					<_name>Never</_name>
+				</desc>
+			</option>
+			<option name="media_tooltip_album" type="bool">
+				<_short>Album Information Tooltip</_short>
+				<_long>Display album and release date information in the tooltip.</_long>
+				<default>true</default>
+			</option>
+			<option name="media_tooltip_position" type="bool">
+				<_short>Playback Position Tooltip</_short>
+				<_long>Display elapsed time, duration and playback status in the tooltip.</_long>
+				<default>false</default>
+			</option>
 			<option name="media_icon_size" type="int">
 				<_short>Album Artwork Size</_short>
-				<_long>Size of album artwork in pixels. Currently only local artwork files are supported.</_long>
-				<default>40</default>
+				<_long>Size of album artwork in pixels. Local artwork files and Base64-encoded images are supported.</_long>
+				<default>20</default>
 				<min>1</min>
 			</option>
 			<option name="media_ignored_players" type="string">

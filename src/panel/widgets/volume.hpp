@@ -105,6 +105,7 @@ class WayfireVolume : public WayfireWidget
         std::function<void(bool)> on_popover_changed = {});
     void set_content_visible(bool visible, bool show_fallback);
     bool is_popover_visible();
+    void close_popover();
     virtual ~WayfireVolume();
 
     /** Update the icon based on volume and muted state */

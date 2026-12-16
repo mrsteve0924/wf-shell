@@ -24,11 +24,18 @@ class WayfireMedia : public WayfireWidget
     sigc::connection backend_changed;
     MediaTracking::State displayed;
     WfOption<int> max_width_chars_opt{"panel/media_max_width_chars"};
+    WfOption<bool> show_album_art_opt{"panel/media_show_album_art"};
+    WfOption<bool> show_track_opt{"panel/media_show_track"};
+    WfOption<bool> show_position_opt{"panel/media_show_position"};
+    WfOption<std::string> layout_opt{"panel/media_layout"};
+    WfOption<std::string> tooltip_track_opt{"panel/media_tooltip_track"};
+    WfOption<bool> tooltip_album_opt{"panel/media_tooltip_album"};
+    WfOption<bool> tooltip_position_opt{"panel/media_tooltip_position"};
 
     void update_track_label(const std::string& track);
-    void update_tooltip(const std::string& track,
-        const std::string& album_info);
+    void update_tooltip(const MediaTracking::State& state);
     void update_display();
+    void update_layout();
 
     void set_width_locked(bool locked);
     bool width_locked = false;

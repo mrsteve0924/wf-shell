@@ -747,6 +747,14 @@ bool WayfireVolume::is_popover_visible()
     return button && button->is_popup_visible();
 }
 
+void WayfireVolume::close_popover()
+{
+    if (is_popover_visible())
+    {
+        button->popdown();
+    }
+}
+
 WayfireVolume::~WayfireVolume()
 {
     for (auto signal : signals)

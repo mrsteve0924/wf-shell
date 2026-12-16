@@ -240,14 +240,44 @@ menu_min_content_height = 500
 
 # Add "media" to one of the panel's widget lists to display
 # information about the active MPRIS media player.
+# All media options except media_volume_controls support live
+# configuration changes.
+# The widget is hidden when all three display components are disabled.
 
 # Album artwork size in pixels.
-# Currently only local artwork files are supported.
-# media_icon_size = 40
+# Local artwork files and Base64-encoded images are supported.
+# media_icon_size = 20
 
 # Maximum number of characters displayed in the artist and
 # track title, including the ellipsis when truncated.
 # media_max_width_chars = 50
+
+# Display album artwork.
+# A generic audio icon is displayed when artwork is unavailable.
+# media_show_album_art = true
+
+# Display the artist and track title.
+# media_show_track = true
+
+# Display elapsed time, duration and playback status.
+# media_show_position = true
+
+# Arrange track information and playback position.
+# stacked: vertical layout
+# inline: horizontal layout suitable for narrow panels
+# media_layout = stacked
+
+# Display the full artist and track title in the tooltip.
+# auto: when the track label is hidden or exceeds the character limit
+# always: always display the full track information
+# never: never display track information
+# media_tooltip_track = auto
+
+# Display album and release date information in the tooltip.
+# media_tooltip_album = true
+
+# Display elapsed time, duration and playback status in the tooltip.
+# media_tooltip_position = false
 
 # Comma-separated list of media players to ignore.
 # media_ignored_players =
@@ -263,8 +293,17 @@ menu_min_content_height = 500
 #
 # Example custom CSS:
 #
+# .wf-panel .media .albumart {
+#     border-radius: 5px;
+# }
+#
 # .wf-panel .media .track {
+#     font-size: 11px;
 #     font-weight: bold;
+# }
+#
+# .wf-panel .media .position {
+#     font-size: 10px;
 # }
 #
 # .wf-panel .media.paused .position {
@@ -286,7 +325,6 @@ menu_min_content_height = 500
 # Command to execute when right-clicking the combined media widget.
 # For example: pavucontrol
 # media_right_click_command =
-
 
 ### VOLUME ###
 
