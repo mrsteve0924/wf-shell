@@ -268,7 +268,7 @@ menu_min_content_height = 500
 # media_layout = stacked
 
 # Display the full artist and track title in the tooltip.
-# auto: when the track label is hidden or exceeds the character limit
+# auto: when the track label is hidden or truncated
 # always: always display the full track information
 # never: never display track information
 # media_tooltip_track = auto

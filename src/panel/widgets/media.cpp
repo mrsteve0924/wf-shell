@@ -1,5 +1,7 @@
 #include "media.hpp"
 #include <algorithm>
+#include <gtkmm/tooltip.h>
+#include <pangomm/layout.h>
 
 void WayfireMedia::init(Gtk::Box *container)
 {
@@ -58,6 +60,22 @@ void WayfireMedia::init(Gtk::Box *container)
         container->append(box);
     }
 
+    box.set_has_tooltip(true);
+    box.signal_query_tooltip().connect(
+        [this] (int, int, bool,
+                const Glib::RefPtr<Gtk::Tooltip>& tooltip)
+    {
+        const auto text = build_tooltip(backend->get_state());
+
+        if (text.empty())
+        {
+            return false;
+        }
+
+        tooltip->set_text(text);
+        return true;
+    }, false);
+
     box.hide();
     max_width_chars_opt.set_callback([this] ()
     {
@@ -69,7 +87,7 @@ void WayfireMedia::init(Gtk::Box *container)
 
         const auto state = backend->get_state();
         update_track_label(state.track);
-        update_tooltip(state);
+        box.trigger_tooltip_query();
     });
 
     auto layout_changed = [this] ()
@@ -83,7 +101,7 @@ void WayfireMedia::init(Gtk::Box *container)
 #endif
 
         update_layout();
-        update_tooltip(backend->get_state());
+        box.trigger_tooltip_query();
     };
 
     show_album_art_opt.set_callback(layout_changed);
@@ -93,7 +111,7 @@ void WayfireMedia::init(Gtk::Box *container)
 
     auto tooltip_changed = [this] ()
     {
-        update_tooltip(backend->get_state());
+        box.trigger_tooltip_query();
     };
 
     tooltip_track_opt.set_callback(tooltip_changed);
@@ -239,13 +257,17 @@ void WayfireMedia::update_track_label(const std::string& track)
     track_label.set_text(display_track);
 }
 
-void WayfireMedia::update_tooltip(const MediaTracking::State& state)
+std::string WayfireMedia::build_tooltip(const MediaTracking::State& state)
 {
     const int max_width_chars = std::max(1, max_width_chars_opt.value());
     const auto track_mode     = tooltip_track_opt.value();
 
-    const bool truncated = Glib::ustring(state.track).size() >
-        static_cast<std::size_t>(max_width_chars);
+    const auto layout = track_label.get_layout();
+
+    const bool truncated =
+        (Glib::ustring(state.track).size() >
+            static_cast<std::size_t>(max_width_chars)) ||
+        (layout && layout->is_ellipsized());
 
     std::string tooltip;
 
@@ -282,15 +304,7 @@ void WayfireMedia::update_tooltip(const MediaTracking::State& state)
         append_line(state.position);
     }
 
-    box.set_tooltip_text(tooltip);
-
-#ifdef HAVE_PULSE
-    if (volume_controls && volume_controls->is_popover_visible())
-    {
-        box.set_has_tooltip(false);
-    }
-
-#endif
+    return tooltip;
 }
 
 void WayfireMedia::update_display()
@@ -321,7 +335,7 @@ void WayfireMedia::update_display()
         (tooltip_position_opt.value() &&
          (state.position != displayed.position)))
     {
-        update_tooltip(state);
+        box.trigger_tooltip_query();
     }
 
     if (state.artwork != displayed.artwork)

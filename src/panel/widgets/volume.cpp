@@ -685,6 +685,7 @@ void WayfireVolume::init_with_content(Gtk::Box *container,
     {
         if (custom_content)
         {
+            custom_content_had_tooltip = custom_content->get_has_tooltip();
             custom_content->set_has_tooltip(false);
             custom_content->trigger_tooltip_query();
         }
@@ -711,8 +712,7 @@ void WayfireVolume::init_with_content(Gtk::Box *container,
 
         if (custom_content)
         {
-            custom_content->set_has_tooltip(
-                !custom_content->get_tooltip_text().empty());
+            custom_content->set_has_tooltip(custom_content_had_tooltip);
         }
 
         if (on_popover_changed)

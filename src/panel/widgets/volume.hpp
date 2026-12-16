@@ -21,7 +21,8 @@ class WayfireVolume : public WayfireWidget
 {
     Gtk::Image main_image;
     Gtk::Box combined_content{Gtk::Orientation::HORIZONTAL};
-    Gtk::Widget *custom_content = nullptr;
+    Gtk::Widget *custom_content     = nullptr;
+    bool custom_content_had_tooltip = false;
     WayfireAnimatedScale volume_scale;
     Gtk::Box popup_content{Gtk::Orientation::VERTICAL};
     Gtk::Box volume_controls{Gtk::Orientation::HORIZONTAL, 6};
