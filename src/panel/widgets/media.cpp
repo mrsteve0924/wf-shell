@@ -15,6 +15,7 @@ void WayfireMedia::init(Gtk::Box *container)
     album_art.set_overflow(Gtk::Overflow::HIDDEN);
     album_art.set_size_request(icon_size, icon_size);
     album_art.set_pixel_size(icon_size);
+    album_art.set_from_icon_name("audio-x-generic-symbolic");
     album_art.set_valign(Gtk::Align::CENTER);
     album_art.set_halign(Gtk::Align::CENTER);
 
@@ -44,8 +45,30 @@ void WayfireMedia::init(Gtk::Box *container)
 
         const auto state = backend->get_state();
         update_track_label(state.track);
-        update_tooltip(state.track, state.tooltip);
+        update_tooltip(state);
     });
+
+    auto layout_changed = [this] ()
+    {
+        update_layout();
+        update_tooltip(backend->get_state());
+    };
+
+    show_album_art_opt.set_callback(layout_changed);
+    show_track_opt.set_callback(layout_changed);
+    show_position_opt.set_callback(layout_changed);
+    layout_opt.set_callback(layout_changed);
+
+    auto tooltip_changed = [this] ()
+    {
+        update_tooltip(backend->get_state());
+    };
+
+    tooltip_track_opt.set_callback(tooltip_changed);
+    tooltip_album_opt.set_callback(tooltip_changed);
+    tooltip_position_opt.set_callback(tooltip_changed);
+
+    update_layout();
 
     backend_changed = backend->signal_changed().connect([this] ()
     {
@@ -59,8 +82,39 @@ void WayfireMedia::init(Gtk::Box *container)
 WayfireMedia::~WayfireMedia()
 {
     max_width_chars_opt.set_callback({});
+    show_album_art_opt.set_callback({});
+    show_track_opt.set_callback({});
+    show_position_opt.set_callback({});
+    layout_opt.set_callback({});
+    tooltip_track_opt.set_callback({});
+    tooltip_album_opt.set_callback({});
+    tooltip_position_opt.set_callback({});
+
     backend_changed.disconnect();
     backend.reset();
+}
+
+void WayfireMedia::update_layout()
+{
+    const bool show_art   = show_album_art_opt.value();
+    const bool show_track = show_track_opt.value();
+    const bool show_position = show_position_opt.value();
+    const bool inline_layout = layout_opt.value() == "inline";
+
+    text_box.set_orientation(inline_layout ?
+        Gtk::Orientation::HORIZONTAL :
+        Gtk::Orientation::VERTICAL);
+
+    text_box.set_spacing(inline_layout ? 8 : 0);
+
+    album_art.set_visible(show_art);
+    track_label.set_visible(show_track);
+    position_label.set_visible(show_position);
+
+    text_box.set_visible(show_track || show_position);
+
+    box.set_visible(backend->get_state().visible &&
+        (show_art || show_track || show_position));
 }
 
 void WayfireMedia::update_track_label(const std::string& track)
@@ -78,24 +132,48 @@ void WayfireMedia::update_track_label(const std::string& track)
     track_label.set_text(display_track);
 }
 
-void WayfireMedia::update_tooltip(const std::string& track,
-    const std::string& album_info)
+void WayfireMedia::update_tooltip(const MediaTracking::State& state)
 {
     const int max_width_chars = std::max(1, max_width_chars_opt.value());
+    const auto track_mode     = tooltip_track_opt.value();
+
+    const bool truncated = Glib::ustring(state.track).size() >
+        static_cast<std::size_t>(max_width_chars);
+
     std::string tooltip;
 
-    if (Glib::ustring(track).size() >
-        static_cast<std::size_t>(max_width_chars))
+    auto append_line = [&tooltip] (const std::string& line)
     {
-        tooltip = track;
+        if (line.empty())
+        {
+            return;
+        }
+
+        if (!tooltip.empty())
+        {
+            tooltip += "\n";
+        }
+
+        tooltip += line;
+    };
+
+    if ((track_mode == "always") ||
+        ((track_mode == "auto") &&
+         (!show_track_opt.value() || truncated)))
+    {
+        append_line(state.track);
     }
 
-    if (!tooltip.empty())
+    if (tooltip_album_opt.value())
     {
-        tooltip += "\n";
+        append_line(state.tooltip.empty() ?
+            "No album info" : state.tooltip);
     }
 
-    tooltip += album_info.empty() ? "No album info" : album_info;
+    if (tooltip_position_opt.value())
+    {
+        append_line(state.position);
+    }
 
     box.set_tooltip_text(tooltip);
 }
@@ -124,9 +202,11 @@ void WayfireMedia::update_display()
     }
 
     if ((state.tooltip != displayed.tooltip) ||
-        (state.track != displayed.track))
+        (state.track != displayed.track) ||
+        (tooltip_position_opt.value() &&
+         (state.position != displayed.position)))
     {
-        update_tooltip(state.track, state.tooltip);
+        update_tooltip(state);
     }
 
     if (state.artwork != displayed.artwork)
@@ -136,7 +216,7 @@ void WayfireMedia::update_display()
             album_art.set(state.artwork);
         } else
         {
-            album_art.clear();
+            album_art.set_from_icon_name("audio-x-generic-symbolic");
         }
     }
 
@@ -155,7 +235,7 @@ void WayfireMedia::update_display()
 
     if (state.visible != displayed.visible)
     {
-        box.set_visible(state.visible);
+        update_layout();
     }
 
     displayed = state;
