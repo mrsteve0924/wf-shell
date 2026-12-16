@@ -29,7 +29,7 @@ class WayfireMedia : public WayfireWidget
     WfOption<bool> tooltip_position_opt{"panel/media_tooltip_position"};
 
     void update_track_label(const std::string& track);
-    void update_tooltip(const MediaTracking::State& state);
+    std::string build_tooltip(const MediaTracking::State& state);
     void update_display();
     void update_layout();
 
