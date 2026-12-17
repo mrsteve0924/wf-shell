@@ -11,7 +11,7 @@ void WayfireMedia::init(Gtk::Box *container)
     const int max_width_chars = std::max(1, max_width_chars_opt.value());
 
     box.add_css_class("media");
-    box.set_valign(Gtk::Align::CENTER);
+    box.set_valign(Gtk::Align::FILL);
 
     album_art.add_css_class("albumart");
     album_art.set_overflow(Gtk::Overflow::HIDDEN);

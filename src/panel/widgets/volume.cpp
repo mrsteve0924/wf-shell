@@ -665,6 +665,7 @@ void WayfireVolume::init_with_content(Gtk::Box *container,
         combined_content.append(main_image);
         combined_content.append(content);
         button->set_child(combined_content);
+        combined_content.set_valign(Gtk::Align::FILL);
     }
 
     setup_media_controls();
