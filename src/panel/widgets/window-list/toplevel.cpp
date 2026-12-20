@@ -251,40 +251,10 @@ static void frame_handle_ready(void *data,
 
         source->mark_dirty();
 
-        auto scaled = Cairo::ImageSurface::create(
-            Cairo::Surface::Format::ARGB32, w, h);
-
-        auto cr = Cairo::Context::create(scaled);
-
-// Zoom into the center of maximized windows.
-        const double zoom = tooltip_media->is_maximized ? 2.0 : 1.0;
-
-        cr->scale(
-            (static_cast<double>(w) / tooltip_media->width) * zoom,
-            (static_cast<double>(h) / tooltip_media->height) * zoom);
-
-        auto pattern = Cairo::SurfacePattern::create(source);
-        pattern->set_filter(Cairo::SurfacePattern::Filter::GOOD);
-        pattern->set_extend(Cairo::Pattern::Extend::PAD);
-
-        cr->set_operator(Cairo::Context::Operator::SOURCE);
-        cr->set_source(pattern);
-        cr->paint();
-
-        scaled->flush();
-
-        auto bytes = Glib::Bytes::create(
-            scaled->get_data(),
-            static_cast<size_t>(scaled->get_stride()) * h);
-
-        auto texture_builder = Gdk::MemoryTextureBuilder::create();
-        texture_builder->set_bytes(bytes);
-        texture_builder->set_width(w);
-        texture_builder->set_height(h);
-        texture_builder->set_stride(scaled->get_stride());
-        texture_builder->set_format(format);
-
-        tooltip_media->set_paintable(texture_builder->build());
+        tooltip_media->preview_surface = source;
+        tooltip_media->set_content_width(w);
+        tooltip_media->set_content_height(h);
+        tooltip_media->queue_draw();
     } catch (const Glib::Error& error)
     {
         std::cerr << error.what() << std::endl;
@@ -441,6 +411,31 @@ TooltipMedia::TooltipMedia(WayfireWindowList *window_list,
 // A refresh rate of 0 enables still-image previews.
     refresh_interval = refresh_rate > 0 ?
         std::max(1, 1000 / refresh_rate) : 0;
+
+    // Draw from the captured pixels at GTK's native rendering resolution.
+    // Content dimensions remain logical, including on scaled outputs.
+    set_draw_func([this] (const Cairo::RefPtr<Cairo::Context>& cr,
+                          int logical_width, int logical_height)
+    {
+        if (!preview_surface)
+        {
+            return;
+        }
+
+        const double zoom = this->is_maximized ? 2.0 : 1.0;
+
+        cr->scale(
+            (static_cast<double>(logical_width) /
+                preview_surface->get_width()) * zoom,
+            (static_cast<double>(logical_height) /
+                preview_surface->get_height()) * zoom);
+
+        auto pattern = Cairo::SurfacePattern::create(preview_surface);
+        pattern->set_filter(Cairo::SurfacePattern::Filter::GOOD);
+        pattern->set_extend(Cairo::Pattern::Extend::PAD);
+        cr->set_source(pattern);
+        cr->paint();
+    });
 
     start_toplevel_source_session();
 }
@@ -668,8 +663,6 @@ class WayfireToplevel::impl
             (state & WF_TOPLEVEL_STATE_MAXIMIZED) != 0);
         this->tooltip_media->set_halign(Gtk::Align::CENTER);
         this->tooltip_media->set_valign(Gtk::Align::CENTER);
-        this->tooltip_media->set_content_fit(Gtk::ContentFit::SCALE_DOWN);
-        this->tooltip_media->set_can_shrink(false);
         this->custom_tooltip_content.append(*this->tooltip_media);
     }
 
