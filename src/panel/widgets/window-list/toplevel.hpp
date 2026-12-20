@@ -4,9 +4,10 @@
 #include <xf86drm.h>
 #include <memory>
 #include <gtkmm/box.h>
-#include <gtkmm/picture.h>
+#include <gtkmm/drawingarea.h>
 #include <cairomm/refptr.h>
 #include <cairomm/context.h>
+#include <cairomm/surface.h>
 #include <wlr-foreign-toplevel-management-unstable-v1-client-protocol.h>
 #include <ext-foreign-toplevel-list-v1-client-protocol.h>
 #include <ext-image-capture-source-v1-client-protocol.h>
@@ -27,7 +28,7 @@ enum WayfireToplevelState
     WF_TOPLEVEL_STATE_MINIMIZED = (1 << 2),
 };
 
-class TooltipMedia : public Gtk::Picture
+class TooltipMedia : public Gtk::DrawingArea
 {
   public:
     WayfireWindowList *window_list = nullptr;
@@ -36,6 +37,7 @@ class TooltipMedia : public Gtk::Picture
     ext_image_copy_capture_frame_v1 *frame     = NULL;
     ext_image_capture_source_v1 *copy_capture_source     = NULL;
     ext_image_copy_capture_session_v1 *recording_session = NULL;
+    Cairo::RefPtr<Cairo::ImageSurface> preview_surface;
     sigc::connection timer_connection;
     bool timer_continue = true;
     bool snapshot_refresh_scheduled = false;
