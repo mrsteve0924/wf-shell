@@ -359,6 +359,21 @@
 		</group>
 		<group>
 			<_short>Media</_short>
+			<option name="media_volume_controls" type="bool">
+				<_short>Enable Volume Controls</_short>
+				<_long>Enable the volume and playback controls popover in the media widget. Requires PulseAudio support.</_long>
+				<default>false</default>
+			</option>
+			<option name="media_show_when_inactive" type="bool">
+				<_short>Show When Inactive</_short>
+				<_long>Display a volume icon when no eligible media player is active and volume controls are enabled.</_long>
+				<default>false</default>
+			</option>
+			<option name="media_right_click_command" type="string">
+				<_short>Right Click Command</_short>
+				<_long>Command to execute when right-clicking the media widget with volume controls enabled.</_long>
+				<default/>
+			</option>
 			<option name="media_show_album_art" type="bool">
 				<_short>Show Album Artwork</_short>
 				<_long>Display album artwork in the media widget.</_long>
@@ -434,6 +449,28 @@
 		</group>
 		<group>
 			<_short>Volume</_short>
+			<option name="volume_right_click_command" type="string">
+				<_short>Right click command</_short>
+				<_long>Command to execute when right-clicking the volume widget</_long>
+				<default/>
+			</option>
+			<option name="volume_change_feedback" type="string">
+				<_short>Volume change feedback</_short>
+				<_long>Feedback displayed when the volume changes through mouse scrolling or external volume controls</_long>
+				<default>slider</default>
+				<desc>
+					<value>slider</value>
+					<_name>Slider</_name>
+				</desc>
+				<desc>
+					<value>tooltip</value>
+					<_name>Tooltip</_name>
+				</desc>
+				<desc>
+					<value>none</value>
+					<_name>None</_name>
+				</desc>
+			</option>
 			<option name="volume_display_timeout" type="double">
 				<_short>Volume Display Timeout</_short>
 				<default>2.5</default>

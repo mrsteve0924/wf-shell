@@ -37,7 +37,28 @@ void WayfireMedia::init(Gtk::Box *container)
     box.append(album_art);
     box.append(text_box);
 
-    container->append(box);
+#ifdef HAVE_PULSE
+    if (volume_controls_opt.value())
+    {
+        volume_controls = std::make_unique<WayfireVolume>();
+        volume_controls->init_with_content(container, box,
+            [this] (bool open)
+        {
+            set_width_locked(open);
+        });
+
+        volume_controls->set_content_visible(
+            false, show_when_inactive_opt.value());
+
+        show_when_inactive_opt.set_callback([this] ()
+        {
+            update_layout();
+        });
+    } else
+#endif
+    {
+        container->append(box);
+    }
 
     box.set_has_tooltip(true);
     box.signal_query_tooltip().connect(
@@ -58,8 +79,11 @@ void WayfireMedia::init(Gtk::Box *container)
     box.hide();
     max_width_chars_opt.set_callback([this] ()
     {
-        track_label.set_max_width_chars(
-            std::max(1, max_width_chars_opt.value()));
+        if (!width_locked)
+        {
+            track_label.set_max_width_chars(
+                std::max(1, max_width_chars_opt.value()));
+        }
 
         const auto state = backend->get_state();
         update_track_label(state.track);
@@ -68,6 +92,14 @@ void WayfireMedia::init(Gtk::Box *container)
 
     auto layout_changed = [this] ()
     {
+#ifdef HAVE_PULSE
+        if (volume_controls)
+        {
+            volume_controls->close_popover();
+        }
+
+#endif
+
         update_layout();
         box.trigger_tooltip_query();
     };
@@ -99,6 +131,10 @@ void WayfireMedia::init(Gtk::Box *container)
 
 WayfireMedia::~WayfireMedia()
 {
+#ifdef HAVE_PULSE
+    show_when_inactive_opt.set_callback({});
+#endif
+
     max_width_chars_opt.set_callback({});
     show_album_art_opt.set_callback({});
     show_track_opt.set_callback({});
@@ -112,12 +148,73 @@ WayfireMedia::~WayfireMedia()
     backend.reset();
 }
 
+void WayfireMedia::set_width_locked(bool locked)
+{
+    if (locked == width_locked)
+    {
+        return;
+    }
+
+    if (locked)
+    {
+        const int width = text_box.get_width();
+
+        if (!box.get_visible() ||
+            !text_box.get_visible() || (width <= 0))
+        {
+            return;
+        }
+
+        text_box.set_size_request(width, -1);
+
+        // Preserve individual label widths in inline mode.
+        if (layout_opt.value() == "inline")
+        {
+            if (track_label.get_visible())
+            {
+                track_label.set_size_request(
+                    track_label.get_width(), -1);
+            }
+
+            if (position_label.get_visible())
+            {
+                position_label.set_size_request(
+                    position_label.get_width(), -1);
+            }
+        }
+
+        track_label.set_max_width_chars(1);
+
+        position_label.set_ellipsize(Pango::EllipsizeMode::END);
+        position_label.set_max_width_chars(1);
+    } else
+    {
+        text_box.set_size_request(-1, -1);
+        track_label.set_size_request(-1, -1);
+        position_label.set_size_request(-1, -1);
+
+        track_label.set_max_width_chars(
+            std::max(1, max_width_chars_opt.value()));
+
+        position_label.set_max_width_chars(-1);
+        position_label.set_ellipsize(Pango::EllipsizeMode::NONE);
+    }
+
+    width_locked = locked;
+}
+
 void WayfireMedia::update_layout()
 {
     const bool show_art   = show_album_art_opt.value();
     const bool show_track = show_track_opt.value();
     const bool show_position = show_position_opt.value();
     const bool inline_layout = layout_opt.value() == "inline";
+
+    const bool has_components =
+        show_art || show_track || show_position;
+
+    const bool visible =
+        backend->get_state().visible && has_components;
 
     text_box.set_orientation(inline_layout ?
         Gtk::Orientation::HORIZONTAL :
@@ -131,8 +228,18 @@ void WayfireMedia::update_layout()
 
     text_box.set_visible(show_track || show_position);
 
-    box.set_visible(backend->get_state().visible &&
-        (show_art || show_track || show_position));
+#ifdef HAVE_PULSE
+    if (volume_controls)
+    {
+        volume_controls->set_content_visible(
+            visible,
+            has_components && show_when_inactive_opt.value());
+        return;
+    }
+
+#endif
+
+    box.set_visible(visible);
 }
 
 void WayfireMedia::update_track_label(const std::string& track)
