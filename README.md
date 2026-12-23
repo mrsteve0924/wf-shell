@@ -1,3 +1,7 @@
+##Media Widget
+
+https://github.com/user-attachments/assets/e60b447a-1318-419a-bcdc-bbb7ef33b686
+
 # wf-shell
 
 ![Default look](/gallery/default.png)
