@@ -2,6 +2,26 @@
 
 https://github.com/user-attachments/assets/e60b447a-1318-419a-bcdc-bbb7ef33b686
 
+---
+
+wf-shell.ini   
+media_icon_size = 36   
+media_ignored_players = firefox,chromium,edge   
+media_max_width_chars = 50  
+media_volume_controls = true  
+media_show_when_inactive = false  
+media_right_click_command = pavucontrol -t 3  
+
+media_show_album_art = true  
+media_show_track = true  
+media_show_position = true  
+media_layout = stacked #inline  
+
+media_tooltip_track = auto #always,never  
+media_tooltip_album = true  
+media_tooltip_position = false  
+
+
 # wf-shell
 
 ![Default look](/gallery/default.png)
