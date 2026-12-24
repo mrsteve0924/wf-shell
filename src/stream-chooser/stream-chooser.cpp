@@ -27,13 +27,13 @@ enum : unsigned int
 static unsigned int get_source_types()
 {
     const auto types = Glib::getenv("XDPW_SOURCE_TYPES");
-    if (types == "1")
+    if (types == "monitor")
     {
         return SOURCE_MONITOR;
-    } else if (types == "2")
+    } else if (types == "window")
     {
         return SOURCE_WINDOW;
-    } else if (types.empty() || (types == "3"))
+    } else if (types.empty() || (types == "monitor,window") || (types == "window,monitor"))
     {
         return SOURCE_MONITOR | SOURCE_WINDOW;
     }
