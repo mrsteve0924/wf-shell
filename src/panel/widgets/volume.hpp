@@ -39,6 +39,7 @@ class WayfireVolume : public WayfireWidget
     sigc::connection tooltip_hide_timeout;
     sigc::connection feedback_idle;
     bool tooltip_hovered = false;
+    bool tooltip_shows_feedback = false;
     std::optional<bool> pending_local_mute;
 
     WfOption<std::string> panel_position{"panel/position"};

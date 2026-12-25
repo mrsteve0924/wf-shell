@@ -89,6 +89,7 @@ void WayfireVolume::show_volume_feedback()
                 return false;
             }
 
+            tooltip_shows_feedback = true;
             if (!volume_tooltip.get_visible())
             {
                 volume_tooltip.popup();
@@ -504,6 +505,10 @@ void WayfireVolume::init_with_content(Gtk::Box *container,
     volume_tooltip.add_css_class("volume-tooltip");
     volume_tooltip.set_child(volume_tooltip_label);
     volume_tooltip.set_parent(*button);
+    signals.push_back(volume_tooltip.signal_closed().connect([this] ()
+    {
+        tooltip_shows_feedback = false;
+    }));
 
     auto tooltip_motion = Gtk::EventControllerMotion::create();
 
@@ -544,9 +549,32 @@ void WayfireVolume::init_with_content(Gtk::Box *container,
         volume_tooltip.popdown();
     }));
 
+    auto left_click_gesture   = Gtk::GestureClick::create();
     auto middle_click_gesture = Gtk::GestureClick::create();
     auto right_click_gesture  = Gtk::GestureClick::create();
+    left_click_gesture->set_button(1);
     right_click_gesture->set_button(3);
+
+    signals.push_back(left_click_gesture->signal_pressed().connect(
+        [left_click_gesture] (int, double, double)
+    {
+        left_click_gesture->set_state(Gtk::EventSequenceState::CLAIMED);
+    }));
+
+    signals.push_back(left_click_gesture->signal_released().connect(
+        [this] (int, double, double)
+    {
+        if (tooltip_shows_feedback && volume_tooltip.get_visible())
+        {
+            feedback_idle.disconnect();
+            tooltip_delay.disconnect();
+            tooltip_hide_timeout.disconnect();
+            volume_tooltip.popdown();
+            return;
+        }
+
+        button->toggle();
+    }));
 
     signals.push_back(right_click_gesture->signal_pressed().connect(
         [=] (int, double, double)
@@ -652,7 +680,7 @@ void WayfireVolume::init_with_content(Gtk::Box *container,
     button->add_controller(long_press);
     button->add_controller(middle_click_gesture);
     button->add_controller(right_click_gesture);
-    button->open_on(1);
+    button->add_controller(left_click_gesture);
 
     /* Setup layout */
     container->append(*button);
